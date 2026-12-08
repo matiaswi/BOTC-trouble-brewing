@@ -4,9 +4,6 @@ PASO 2:
 
 
 
-PASO 3:
-- Cambiarle el fondo segun el tipo de rol.
-
 
 ULTIMO PASO:
 - Exportar estadísticas.
