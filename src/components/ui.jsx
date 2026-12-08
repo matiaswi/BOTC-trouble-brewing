@@ -82,7 +82,7 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
             <div className="mb-1.5 flex items-center gap-2 text-xs font-bold tracking-wide uppercase">
               <TeamBadge team={t} />
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-4 gap-2">
               {list.map((r) => {
                 const active = isActive?.(r);
                 const disabled = isDisabled?.(r);
