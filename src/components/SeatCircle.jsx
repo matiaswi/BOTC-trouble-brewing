@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@streamuilib/react";
-import { ROLES } from "../data/roles.js";
+import { ROLES, TEAMS } from "../data/roles.js";
 import { isEvil, isGood } from "../state/logic.js";
 
 /**
@@ -14,6 +14,7 @@ export default function SeatCircle({
   onMove,
   moveMode = "swap",
   showRoles = true,
+  colorByTeam = false,
   highlight = [],
   selected = {},
   marks = {},
@@ -203,10 +204,14 @@ export default function SeatCircle({
               left: c.x - (token * 1.5) / 2,
               top: c.y - token / 2,
               width: token * 1.5,
-              height: token* 0.75,
+              height: token * 0.75,
               borderRadius: 10,
               zIndex: i === 0 ? 2 : i === 1 ? 1 : undefined,
               transition: dragging ? "none" : undefined,
+              backgroundColor:
+                colorByTeam && role && p.alive
+                  ? TEAMS[role.team].color
+                  : undefined,
             }}
           >
             <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border border-ink bg-paper-raised text-[11px] font-bold">
@@ -228,13 +233,23 @@ export default function SeatCircle({
               </span>
             )}
             <span
-              className={cn("w-full truncate font-bold leading-tight", !p.alive && "line-through")}
+              className={cn(
+                "w-full truncate font-bold leading-tight",
+                !p.alive && "line-through",
+                colorByTeam && role?.team === "forastero" && "text-black"
+              )}
               style={{ fontSize: Math.max(11, token * 0.15) }}
             >
               {p.name}
             </span>
             {showRoles && role && (
-              <span className="w-full truncate leading-tight text-ink-muted" style={{ fontSize: Math.max(9, token * 0.11) }}>
+              <span
+                className={cn(
+                  "w-full truncate leading-tight",
+                  colorByTeam && role.team === "forastero" ? "text-black" : "text-white"
+                )}
+                style={{ fontSize: Math.max(9, token * 0.11) }}
+              >
                 {role.name}
                 {p.role === "borracho" && p.drunkAs ? ` (${ROLES[p.drunkAs].name})` : ""}
               </span>
