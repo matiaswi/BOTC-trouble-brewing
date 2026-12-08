@@ -12,6 +12,9 @@ ULTIMO PASO:
 - Incorporar un botón para ocultar todo salvo el cronómetro.
 - El timer poner opciones de minutos: 3,4,5,6,8,10
 
+
+
+
 CHEQUEAR CONTRA NUESTRO EXCEL.
 
 

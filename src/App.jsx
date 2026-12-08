@@ -177,7 +177,7 @@ function Game({ settings, ticker }) {
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,480px)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           <SeatCircle
             state={state}
