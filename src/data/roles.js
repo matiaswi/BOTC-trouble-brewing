@@ -34,7 +34,7 @@ export const ROLES = {
   chef: {
     name: "Chef",
     team: "civil",
-    icon: "🍳",
+    icon: "👨‍🍳",
     ability:
       "1ª noche: sabe cuántos pares de jugadores del Mal están sentados juntos (3 malos seguidos = 2 pares).",
   },
@@ -86,7 +86,7 @@ export const ROLES = {
   monje: {
     name: "Monje",
     team: "civil",
-    icon: "🙏",
+    icon: "✝️",
     ability: "Cada noche (salvo la 1ª) protege a un jugador (no a sí mismo) del DEMONIO.",
   },
   cazador: {
@@ -110,7 +110,7 @@ export const ROLES = {
   virgen: {
     name: "Virgen",
     team: "civil",
-    icon: "🕊️",
+    icon: "🙏",
     ability:
       "La 1ª vez que la nominan, si quien nomina es CIVIL, ese civil es ejecutado al instante y termina el día.",
   },
@@ -132,7 +132,7 @@ export const ROLES = {
   recluso: {
     name: "Recluso",
     team: "forastero",
-    icon: "🏚️",
+    icon: "🕯️",
     ability: "Podría registrarse como MINION o DEMONIO ante habilidades, incluso muerto.",
   },
   santo: {
@@ -146,7 +146,7 @@ export const ROLES = {
   baron: {
     name: "Barón",
     team: "minion",
-    icon: "🎖️",
+    icon: "⚔️",
     ability: "[+2 FORASTEROS] (se agregan 2 forasteros y se quitan 2 civiles).",
   },
   envenenador: {
