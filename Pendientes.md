@@ -10,7 +10,7 @@ PASO 2:
 ULTIMO PASO:
 - Exportar estadísticas.
 - Incorporar un botón para ocultar todo salvo el cronómetro.
-- Cuando se selecciona un jugador/rol, que el borde se marque en color amarillo intenso. 
+
 
 CHEQUEAR CONTRA NUESTRO EXCEL.
 

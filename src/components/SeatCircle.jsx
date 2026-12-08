@@ -143,7 +143,7 @@ export default function SeatCircle({
 
       {/* moderador */}
       <div
-        className="absolute flex items-center justify-center border border-ink bg-green-500 px-7 py-3 text-lg font-bold text-black shadow-brutal-sm"
+        className="absolute flex items-center justify-center border border-ink bg-green-400 px-7 py-3 text-lg font-bold text-black shadow-brutal-sm"
         style={{
                 left: centerX,
                 top: centerY + radiusY + 28,
@@ -197,8 +197,8 @@ export default function SeatCircle({
               !p.alive && "bg-paper-sunken! opacity-70",
               dragging && "z-50 scale-110 shadow-brutal-lg",
               isOver && "ring-4 ring-lime",
-              hl && "ring-4 ring-orange",
-              sel && "ring-4 ring-lime",
+              hl && "ring-8 ring-lime",
+              sel && "ring-8 ring-lime",
             )}
             style={{
               left: c.x - (token * 1.5) / 2,
