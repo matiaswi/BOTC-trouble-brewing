@@ -115,7 +115,7 @@ export function PlayerDialog({ playerId, onClose }) {
           {p.role !== "diablillo" && (
             <Toggle
               id="sw-rh"
-              label="🎯 Falso positivo de la Adivina"
+              label="🔮 Falso positivo de la Adivina"
               checked={state.redHerring === p.id}
               onChange={(v) => dispatch({ type: "SET", key: "redHerring", value: v ? p.id : null })}
             />

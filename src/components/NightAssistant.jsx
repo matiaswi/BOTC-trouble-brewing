@@ -266,7 +266,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const poisoned = state.players.filter((p) => p.poisoned);
       return (
         <>
-          <Instruction>Pedí a todos que cierren los ojos. Recorré la ronda en este orden y tocá a cada jugador para despertarlo.</Instruction>
+          <Instruction>¡Todos los jugadores cierran los ojos!</Instruction>
           <ul className="list-disc pl-5 text-sm">
             <li>Vivos: {state.players.filter((p) => p.alive).length} de {state.players.length}</li>
             {poisoned.length > 0 && <li>Envenenados ahora: {poisoned.map((p) => p.name).join(", ")}</li>}
@@ -414,7 +414,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <Instruction>Despertá a la Adivina. Que señale a 2 jugadores. Asentí (SÍ) si uno es el Demonio; negá (NO) si no.</Instruction>
           <SlotPicker {...sp} label="Jugador A" k="p1" />
           <SlotPicker {...sp} label="Jugador B" k="p2" />
-          {state.redHerring && <p className="text-xs text-ink-muted">🎯 Falso positivo: {nameOf(state, state.redHerring)}</p>}
+          {state.redHerring && <p className="text-xs text-ink-muted">🔮 Falso positivo: {nameOf(state, state.redHerring)}</p>}
           {real !== null && (
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="flex gap-2">
