@@ -209,7 +209,7 @@ export default function SeatCircle({
               zIndex: i === 0 ? 2 : i === 1 ? 1 : undefined,
               transition: dragging ? "none" : undefined,
               backgroundColor:
-                colorByTeam && role && p.alive
+                colorByTeam && showRoles && role && p.alive
                   ? TEAMS[role.team].color
                   : undefined,
             }}
