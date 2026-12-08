@@ -177,7 +177,7 @@ function AssignStep({ settings }) {
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {current?.role && (
-              <div className="flex items-center justify-between gap-2 border-2 border-ink bg-paper-raised p-2">
+              <div className="flex items-center justify-between gap-2 border border-ink bg-paper-raised p-2">
                 <span>
                   Tiene: <RoleChip roleId={current.role} />
                   {current.role === "borracho" && current.drunkAs && <span className="text-sm"> (cree ser {ROLES[current.drunkAs].name})</span>}
@@ -319,4 +319,5 @@ function ExtrasStep() {
     </div>
   );
 }
+
 
