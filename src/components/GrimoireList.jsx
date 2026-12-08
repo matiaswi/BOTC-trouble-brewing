@@ -14,7 +14,7 @@ export default function GrimoireList({ onOpen }) {
           <div
             key={p.id}
             className={cn(
-              "flex items-center gap-2 border-2 border-ink px-2 py-1.5 text-sm",
+              "flex items-center gap-2 border border-ink px-2 py-1.5 text-sm",
               !p.alive ? "bg-paper-sunken opacity-75" : isEvil(p) ? "bg-pink-soft" : "bg-blue-soft",
             )}
           >
@@ -59,7 +59,7 @@ function IconToggle({ on, label, onClick, disabled, children }) {
       disabled={disabled}
       onClick={onClick}
       className={cn(
-        "grid size-8 shrink-0 cursor-pointer place-items-center border-2 border-ink text-base disabled:cursor-default disabled:opacity-25",
+        "grid size-8 shrink-0 cursor-pointer place-items-center border border-ink text-base disabled:cursor-default disabled:opacity-25",
         on ? "bg-orange shadow-none" : "bg-paper-raised opacity-60 shadow-brutal-sm",
       )}
     >
@@ -67,3 +67,4 @@ function IconToggle({ on, label, onClick, disabled, children }) {
     </button>
   );
 }
+

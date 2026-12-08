@@ -87,7 +87,7 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
                     onClick={() => onPick(r)}
                     title={ROLES[r].ability}
                     className={cn(
-                      "flex min-h-12 cursor-pointer flex-col items-start justify-center border-2 border-ink px-2 py-1.5 text-left text-sm font-semibold shadow-brutal-sm transition-[translate,box-shadow] duration-100",
+                      "flex min-h-12 cursor-pointer flex-col items-start justify-center border border-ink px-2 py-1.5 text-left text-sm font-semibold shadow-brutal-sm transition-[translate,box-shadow] duration-100",
                       "hover:-translate-x-px hover:-translate-y-px hover:shadow-brutal active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
                       "disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-0",
                       active ? (TEAMS[t].good ? "bg-blue text-on-bright" : "bg-pink text-on-bright") : "bg-paper-raised",
@@ -112,7 +112,7 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
 export function CountPill({ label, value, expected, tone }) {
   const ok = value === expected;
   return (
-    <div className={cn("flex flex-col items-center border-2 border-ink px-3 py-1.5 shadow-brutal-sm", ok ? "bg-lime-soft" : "bg-orange-soft")}>
+    <div className={cn("flex flex-col items-center border border-ink px-3 py-1.5 shadow-brutal-sm", ok ? "bg-lime-soft" : "bg-orange-soft")}>
       <span className="text-xs font-bold uppercase">{label}</span>
       <span className="text-xl font-black">
         {value}
@@ -121,3 +121,4 @@ export function CountPill({ label, value, expected, tone }) {
     </div>
   );
 }
+

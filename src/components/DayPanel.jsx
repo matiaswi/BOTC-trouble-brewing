@@ -85,7 +85,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
                       type="button"
                       onClick={() => setExec({ target: p.id })}
                       className={cn(
-                        "cursor-pointer truncate border-2 border-ink px-2 py-2 text-left text-sm font-semibold shadow-brutal-sm",
+                        "cursor-pointer truncate border border-ink px-2 py-2 text-left text-sm font-semibold shadow-brutal-sm",
                         exec.target === p.id ? "bg-pink text-on-bright" : "bg-paper-raised",
                       )}
                     >
@@ -125,7 +125,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
                 onClick={() => dispatch({ type: "TOGGLE_DEAD_VOTE", id: p.id })}
                 title={p.deadVote ? "Tiene su voto: tocar si votó" : "Ya votó: tocar para devolverle el voto"}
                 className={cn(
-                  "cursor-pointer border-2 border-ink px-2 py-1.5 text-sm font-semibold",
+                  "cursor-pointer border border-ink px-2 py-1.5 text-sm font-semibold",
                   p.deadVote ? "bg-lime text-on-bright shadow-brutal-sm" : "bg-paper-sunken text-ink-muted line-through",
                 )}
               >
@@ -153,7 +153,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
 
 function Stat({ label, value }) {
   return (
-    <div className="border-2 border-ink bg-paper-raised px-1 py-2 shadow-brutal-sm">
+    <div className="border border-ink bg-paper-raised px-1 py-2 shadow-brutal-sm">
       <div className="text-2xl font-black">{value}</div>
       <div className="text-[11px] leading-tight font-semibold text-ink-muted uppercase">{label}</div>
     </div>
@@ -212,3 +212,4 @@ function SlayerCard() {
     </Card>
   );
 }
+
