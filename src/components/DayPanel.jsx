@@ -15,14 +15,12 @@ export function dayDecorations(state, exec) {
 
 /**
  * Panel del día. La nominación y la votación se hacen en la mesa, sin la app:
- * acá solo se registra la ejecución, los votos de muertos y las habilidades de día.
+ * acá solo se registra la ejecución y las habilidades de día.
  */
 export default function DayPanel({ setPicker, ticker, exec, setExec }) {
   const { state, dispatch } = useStore();
   const alive = alivePlayers(state);
   const need = votesNeeded(state);
-  const dead = state.players.filter((p) => !p.alive);
-  const deadWithVote = dead.filter((p) => p.deadVote);
   const executedToday = state.lastExecution?.day === state.day ? byId(state, state.lastExecution.id) : null;
 
   // Con el modo ejecución activo, tocar la ronda elige a quién se ejecuta.
@@ -44,7 +42,6 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
       <div className="grid grid-cols-3 gap-2 text-center">
         <Stat label="Vivos" value={`${alive.length}/${state.players.length}`} />
         <Stat label="Votos para ejecutar" value={need} />
-        <Stat label="Muertos con voto" value={deadWithVote.length} />
       </div>
 
       {/* Ejecución */}
@@ -108,33 +105,6 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
       </Card>
 
       <TimerCard ticker={ticker} />
-
-      {/* Votos de muertos */}
-      {dead.length > 0 && (
-        <Card>
-          <CardHeader className="pb-2">
-            <CardTitle>🗳️ Votos de muertos</CardTitle>
-            <CardDescription>Cada muerto tiene 1 solo voto en el resto de la partida. Tocá a los que votaron para marcarlo.</CardDescription>
-          </CardHeader>
-          <CardContent className="flex flex-wrap gap-1.5">
-            {dead.map((p) => (
-              <button
-                key={p.id}
-                type="button"
-                aria-pressed={!p.deadVote}
-                onClick={() => dispatch({ type: "TOGGLE_DEAD_VOTE", id: p.id })}
-                title={p.deadVote ? "Tiene su voto: tocar si votó" : "Ya votó: tocar para devolverle el voto"}
-                className={cn(
-                  "cursor-pointer border border-ink px-2 py-1.5 text-sm font-semibold",
-                  p.deadVote ? "bg-lime text-on-bright shadow-brutal-sm" : "bg-paper-sunken text-ink-muted line-through",
-                )}
-              >
-                {p.deadVote ? "🗳️" : "🚫"} {p.name}
-              </button>
-            ))}
-          </CardContent>
-        </Card>
-      )}
 
       <VirginCard />
       <SlayerCard />

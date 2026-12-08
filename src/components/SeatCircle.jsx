@@ -264,7 +264,6 @@ export default function SeatCircle({
 
 function StatusRow({ p, state, showRoles, extra = [], size }) {
   const items = [];
-  if (!p.alive) items.push(p.deadVote ? ["🗳️", "Tiene su voto de muerto"] : ["🚫", "Ya usó su voto de muerto"]);
   if (showRoles) {
     if (p.poisoned) items.push(["🧪", "Envenenado"]);
     if (p.role === "borracho") items.push(["🍺", "Borracho"]);

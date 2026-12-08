@@ -1,8 +1,10 @@
 
+
+
+
+
 PASO 2:
 - Definir todos lo que el Moderador debe definir (bluffs, lavandera, investigador, FP de la Adivina, etc)
-
-
 
 
 ULTIMO PASO:

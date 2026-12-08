@@ -19,7 +19,6 @@ export const newPlayer = (name, id = uid()) => ({
   drunkAs: null,
   formerRole: null,
   alive: true,
-  deadVote: true,
   poisoned: false,
   notes: "",
   death: null,
@@ -81,7 +80,6 @@ function kill(s, id, cause = "manual") {
   if (!p || !p.alive) return;
   const aliveBefore = alivePlayers(s).length;
   p.alive = false;
-  p.deadVote = true;
   p.death = { when: s.isNight ? "noche" : "dia", n: s.isNight ? s.night : s.day, cause };
   log(s, `💀 ${p.name} (${ROLES[p.role]?.name ?? "sin rol"}) — ${CAUSES[cause] ?? cause}`);
 
@@ -316,7 +314,6 @@ function reducer(state, action) {
       if (p && !p.alive) {
         p.alive = true;
         p.death = null;
-        p.deadVote = true;
       }
       // Revertir la conversión de la Mujer Escarlata provocada por esta ejecución.
       const sw = byId(s, s.pendingNewDemon);
@@ -383,7 +380,6 @@ function reducer(state, action) {
       else {
         p.alive = true;
         p.death = null;
-        p.deadVote = true;
         log(s, `↩️ ${p.name} vuelve a estar vivo.`);
       }
       return s;
@@ -392,12 +388,6 @@ function reducer(state, action) {
       const p = byId(s, action.id);
       p.poisoned = !p.poisoned;
       if (!p.poisoned && s.poisonTarget === p.id) s.poisonTarget = null;
-      return s;
-    }
-    case "TOGGLE_DEAD_VOTE": {
-      const p = byId(s, action.id);
-      p.deadVote = !p.deadVote;
-      if (!p.alive) log(s, p.deadVote ? `↩️ ${p.name} recupera su voto de muerto.` : `🗳️ ${p.name} usó su voto de muerto.`);
       return s;
     }
     case "SET_NOTE": {
