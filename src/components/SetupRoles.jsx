@@ -151,12 +151,13 @@ function AssignStep({ settings }) {
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
       <div className="min-w-0">
-        <SeatCircle
-          state={state}
-          selected={current ? { [current.id]: "ahora" } : {}}
-          onSeatClick={(id) => dispatch({ type: "SET", key: "assignIndex", value: state.players.findIndex((p) => p.id === id) })}
-          onMove={(fromId, toId) => dispatch({ type: "MOVE_PLAYER", fromId, toId, mode: settings.moveMode })}
-        >
+          <SeatCircle
+            state={state}
+            colorByTeam
+            selected={current ? { [current.id]: "ahora" } : {}}
+            onSeatClick={(id) => dispatch({ type: "SET", key: "assignIndex", value: state.players.findIndex((p) => p.id === id) })}
+            onMove={(fromId, toId) => dispatch({ type: "MOVE_PLAYER", fromId, toId, mode: settings.moveMode })}
+          >
           <div className="text-3xl font-black">
             {assigned}/{state.players.length}
           </div>
