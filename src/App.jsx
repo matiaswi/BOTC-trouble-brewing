@@ -53,8 +53,8 @@ function Header({ settings, setSettings, ticker }) {
             🕰️
           </span>
           <div className="leading-tight">
-            <h1 className="text-base font-black sm:text-lg">Sangre en la Torre del Reloj</h1>
-            <div className="text-xs text-ink-muted">Asistente del Moderador</div>
+            <h1 className="text-base font-black sm:text-lg">Blood on the Clocktower</h1>
+            <div className="text-xs text-ink-muted">Trouble Brewing + Buchón - Mayordomo</div>
           </div>
           <Badge tone={!inGame ? "paper" : state.isNight ? "violet" : "orange"} className="ml-2">
             {state.isNight && inGame ? "🌙 " : inGame ? "☀️ " : ""}

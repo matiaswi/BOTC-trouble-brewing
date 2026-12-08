@@ -1,6 +1,7 @@
 # Sangre en la Torre del Reloj · Asistente del Moderador
 
-App solo front-end (React + Vite + [StreamUI](https://streamui.org) / Tailwind v4) para moderar partidas con los roles de `Roles.pdf`. No se usan roles extra.
+App solo front-end (React + Vite + [StreamUI](https://streamui.org) / Tailwind v4) para moderar partidas con el script "Trouble Brewing + Buchón - Mayordomo". 
+No se usan roles extra.
 
 ## Uso
 

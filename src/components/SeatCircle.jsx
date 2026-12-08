@@ -24,25 +24,50 @@ export default function SeatCircle({
   const players = state.players;
   const box = useRef(null);
   const [size, setSize] = useState(500);
+  const [height, setHeight] = useState(400);
   const [drag, setDrag] = useState(null); // {id, x, y, over}
   const start = useRef(null);
 
   useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
-    const ro = new ResizeObserver(([e]) => setSize(e.contentRect.width));
+    const ro = new ResizeObserver(([e]) => {
+      setSize(e.contentRect.width);
+      setHeight(e.contentRect.height);
+    });
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
 
+
   const n = Math.max(players.length, 1);
-  const radius = size * 0.39;
-  const token = Math.max(56, Math.min(124, ((2 * Math.PI * radius) / n) * 0.74, size * 0.24));
+
+  const radiusX = size * 0.45;
+  const radiusY = height * 0.35;
+  const centerX = size / 2 - 50;
+  const centerY = height / 2 - 40;
+
+  const token = Math.max(
+    56,
+    Math.min(124, ((2 * Math.PI * radiusX) / n) * 0.74, size * 0.24)
+  );
 
   const centerOf = (i) => {
-    const a = -Math.PI / 2 + (i * 2 * Math.PI) / n;
-    return { x: size / 2 + radius * Math.cos(a), y: size / 2 + radius * Math.sin(a) };
+  const gap = Math.PI / 3.5;
+  const startAngle = Math.PI / 2 + gap / 2;
+  const totalAngle = 2 * Math.PI - gap;
+
+  // Distribuir desde un extremo del hueco hasta el otro.
+  const a = n === 1
+    ? 3 * Math.PI / 2
+    : startAngle + (i * totalAngle) / (n - 1);
+
+  return {
+    x: centerX + radiusX * Math.cos(a),
+    y: centerY + radiusY * Math.sin(a),
   };
+};
+
 
   const local = (e) => {
     const r = box.current.getBoundingClientRect();
@@ -103,21 +128,40 @@ export default function SeatCircle({
   }, []);
 
   return (
-    <div ref={box} className="relative mx-auto aspect-square w-full max-w-[min(100%,82vh)] select-none">
+    <div ref={box} className="relative mx-auto aspect-[5/4] w-full max-w-none select-none">
       {/* aro */}
       <div
         className="pointer-events-none absolute rounded-full border-2 border-dashed border-ink/25"
-        style={{ left: size / 2 - radius, top: size / 2 - radius, width: radius * 2, height: radius * 2 }}
+        style={{
+                left: centerX - radiusX,
+                top: centerY - radiusY,
+                width: radiusX * 2,
+                height: radiusY * 2,
+              }}
       />
+
+      {/* moderador */}
+      <div
+        className="absolute flex items-center justify-center border-2 border-ink bg-green-500 px-7 py-3 text-lg font-bold text-black shadow-brutal-sm"
+        style={{
+                left: centerX,
+                top: centerY + radiusY + 28,
+                transform: "translateX(-50%)",
+                borderRadius: 8,
+              }}
+      >
+        MODERADOR
+      </div>
+
       {/* centro */}
       <div
         className="absolute flex flex-col items-center justify-center text-center"
         style={{
-          left: size / 2 - radius + token * 0.62,
-          top: size / 2 - radius + token * 0.62,
-          width: Math.max(0, radius * 2 - token * 1.24),
-          height: Math.max(0, radius * 2 - token * 1.24),
-        }}
+                left: centerX - radiusX + token * 0.62,
+                top: centerY - radiusY + token * 0.62,
+                width: Math.max(0, radiusX * 2 - token * 1.24),
+                height: Math.max(0, radiusY * 2 - token * 1.24),
+              }}
       >
         {children}
       </div>
@@ -156,11 +200,12 @@ export default function SeatCircle({
               sel && "ring-4 ring-lime",
             )}
             style={{
-              left: c.x - token / 2,
+              left: c.x - (token * 1.5) / 2,
               top: c.y - token / 2,
-              width: token,
-              height: token,
-              borderRadius: 18,
+              width: token * 1.5,
+              height: token* 0.75,
+              borderRadius: 10,
+              zIndex: i === 0 ? 2 : i === 1 ? 1 : undefined,
               transition: dragging ? "none" : undefined,
             }}
           >

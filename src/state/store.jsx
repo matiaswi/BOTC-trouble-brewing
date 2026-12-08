@@ -177,7 +177,7 @@ function reducer(state, action) {
       return s;
     }
     case "ROTATE_SEATS": {
-      if (s.players.length) s.players.push(s.players.shift());
+      if (s.players.length) s.players.unshift(s.players.pop());
       return s;
     }
 
