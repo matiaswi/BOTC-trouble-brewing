@@ -64,9 +64,9 @@ function BagStep() {
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <Card>
         <CardHeader>
-          <CardTitle as="h2">2 · Armar la bolsa de roles</CardTitle>
+          <CardTitle as="h2">2 · Selección de roles</CardTitle>
           <CardDescription>
-            Elegí los {n} roles que van a la bolsa. Con el Barón se agregan 2 forasteros y se quitan 2 civiles.
+            Elegí los {n} roles que van a estar presentes. Con el Barón se agregan 2 FORASTEROS y se quitan 2 CIVILES.
           </CardDescription>
         </CardHeader>
         <CardContent>
@@ -81,7 +81,7 @@ function BagStep() {
       <div className="flex flex-col gap-4">
         <Card tone={ok ? "lime" : "paper"}>
           <CardHeader>
-            <CardTitle>Distribución para {n} jugadores</CardTitle>
+            <CardTitle>Set-Up para {n} jugadores</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="grid grid-cols-4 gap-2">
@@ -107,8 +107,8 @@ function BagStep() {
         {state.bag.includes("borracho") && (
           <Card tone="violet">
             <CardHeader>
-              <CardTitle>🍺 Ficha del Borracho</CardTitle>
-              <CardDescription>¿Qué ficha de CIVIL (que no está en la bolsa) va a sacar el Borracho creyendo que es suya?</CardDescription>
+              <CardTitle>🍺 Borracho</CardTitle>
+              <CardDescription>¿Qué rol de CIVIL (que no está presente en el set-up) va a sacar el Borracho creyendo que es su rol?</CardDescription>
             </CardHeader>
             <CardContent className="flex gap-2">
               <RoleSelect
@@ -125,7 +125,6 @@ function BagStep() {
           </Card>
         )}
 
-        {!state.bag.includes("diablillo") && state.bag.length > 0 && <Alert tone="warning">Falta el Diablillo en la bolsa.</Alert>}
         {state.bag.length === n && !ok && <Alert tone="warning">La bolsa no coincide con la tabla. Podés seguir igual si es a propósito.</Alert>}
 
         <Button
@@ -172,12 +171,12 @@ function AssignStep({ settings }) {
               Asiento {state.assignIndex + 1}: {current?.name}
             </CardTitle>
             <CardDescription>
-              ¿Qué ficha sacó? Al elegirla se pasa al siguiente jugador de la ronda. Tocá un asiento para corregirlo.
+              ¿Qué carta sacó? Al elegirla se pasa al siguiente jugador de la ronda. Tocá un asiento para corregirlo.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             {current?.role && (
-              <div className="flex items-center justify-between gap-2 border-2 border-ink bg-paper-raised p-2">
+              <div className="flex items-center justify-between gap-2 border border-ink bg-paper-raised p-2">
                 <span>
                   Tiene: <RoleChip roleId={current.role} />
                   {current.role === "borracho" && current.drunkAs && <span className="text-sm"> (cree ser {ROLES[current.drunkAs].name})</span>}
@@ -319,4 +318,5 @@ function ExtrasStep() {
     </div>
   );
 }
+
 

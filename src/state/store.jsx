@@ -124,19 +124,6 @@ function kill(s, id, cause = "manual") {
     }
   }
 
-  if (p.role === "torpe") {
-    alert(
-      s,
-      "warning",
-      "Murió el Torpe",
-      `${p.name} debe anunciar su rol y elegir un jugador vivo.` +
-        (isImpaired(p) ? " ⚠ Está envenenado: su habilidad no funciona." : ""),
-      [
-        { label: "Eligió a un malvado → gana el Mal", variant: "pink", action: { type: "SET_WINNER", winner: { team: "mal", reason: `El Torpe (${p.name}) eligió a un malvado.` } } },
-        { label: "Eligió a un bueno", variant: "secondary" },
-      ],
-    );
-  }
 }
 
 // ---------------------------------------------------------------------------
@@ -584,3 +571,4 @@ export function StoreProvider({ children }) {
 }
 
 export const useStore = () => useContext(StoreContext);
+

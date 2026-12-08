@@ -126,7 +126,7 @@ export default function NightAssistant({ setPicker, onShow }) {
             onClick={() => dispatch({ type: "NIGHT_GOTO", step: i })}
             title={s.skipReason ?? s.title}
             className={cn(
-              "flex cursor-pointer items-center gap-1 border-2 border-ink px-1.5 py-0.5 text-xs font-semibold",
+              "flex cursor-pointer items-center gap-1 border border-ink px-1.5 py-0.5 text-xs font-semibold",
               i === idx ? "bg-lime text-on-bright shadow-brutal-sm" : i < idx ? "bg-paper-sunken" : "bg-paper-raised",
               !s.active && "line-through opacity-45",
             )}
@@ -189,7 +189,7 @@ export default function NightAssistant({ setPicker, onShow }) {
 function HolderTag({ p, stepRole }) {
   const drunkVersion = p.role === "borracho" && stepRole && p.drunkAs === stepRole;
   return (
-    <span className={cn("inline-flex items-center gap-1 border-2 border-ink px-2 py-0.5 text-sm font-bold", p.alive ? "bg-paper-raised" : "bg-paper-sunken line-through")}>
+    <span className={cn("inline-flex items-center gap-1 border border-ink px-2 py-0.5 text-sm font-bold", p.alive ? "bg-paper-raised" : "bg-paper-sunken line-through")}>
       {p.name}
       {drunkVersion && <Badge tone="violet">🍺 BORRACHO</Badge>}
       {p.poisoned && <Badge tone="lime">🧪 ENVENENADO</Badge>}
@@ -231,7 +231,7 @@ function ShowButton({ onShow, content, label = "Mostrar al jugador" }) {
 function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter }) {
   const active = slot === k;
   return (
-    <div className={cn("flex items-center gap-2 border-2 p-1.5", active ? "border-ink bg-lime-soft" : "border-transparent")}>
+    <div className={cn("flex items-center gap-2 border p-1.5", active ? "border-ink bg-lime-soft" : "border-transparent")}>
       <button type="button" onClick={() => setSlot(k)} className="w-24 shrink-0 cursor-pointer text-left text-sm font-bold">
         {label} {active && <span className="text-xs font-normal">(tocá la ronda)</span>}
       </button>
@@ -388,7 +388,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
             const value = d[`v_${p.id}`] ?? real;
             const nb = aliveNeighbors(state, p.id);
             return (
-              <div key={p.id} className="flex flex-col gap-2 border-2 border-ink bg-paper-sunken p-3">
+              <div key={p.id} className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
                 <div className="text-sm">
                   Vecinos vivos de {p.name}: <b>{nb.map((x) => `${x.name} (${roleName(x.role)})`).join(" y ")}</b> → real: <b>{real}</b>
                 </div>
@@ -631,7 +631,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       {suggestion && <Alert tone={canDie ? "warning" : "info"}>{suggestion}</Alert>}
 
       {target && target.id === imp.id && !imp.poisoned ? (
-        <div className="flex flex-col gap-2 border-2 border-ink bg-pink-soft p-3">
+        <div className="flex flex-col gap-2 border border-ink bg-pink-soft p-3">
           <span className="text-sm font-bold">¿Qué Minion se convierte en Diablillo?</span>
           <PlayerSelect state={state} label="Nuevo Diablillo" value={newDemon ?? sortedMinions[0]?.id} onChange={setNewDemon} filter={(p) => minions.includes(p)} />
           <Button
@@ -673,3 +673,4 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     </>
   );
 }
+

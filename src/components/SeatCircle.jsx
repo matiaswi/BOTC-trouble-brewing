@@ -131,7 +131,7 @@ export default function SeatCircle({
     <div ref={box} className="relative mx-auto aspect-[5/4] w-full max-w-none select-none">
       {/* aro */}
       <div
-        className="pointer-events-none absolute rounded-full border-2 border-dashed border-ink/25"
+        className="pointer-events-none absolute rounded-full border border-dashed border-ink/25"
         style={{
                 left: centerX - radiusX,
                 top: centerY - radiusY,
@@ -142,7 +142,7 @@ export default function SeatCircle({
 
       {/* moderador */}
       <div
-        className="absolute flex items-center justify-center border-2 border-ink bg-green-500 px-7 py-3 text-lg font-bold text-black shadow-brutal-sm"
+        className="absolute flex items-center justify-center border border-ink bg-green-500 px-7 py-3 text-lg font-bold text-black shadow-brutal-sm"
         style={{
                 left: centerX,
                 top: centerY + radiusY + 28,
@@ -187,7 +187,7 @@ export default function SeatCircle({
             onPointerCancel={onPointerCancel}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSeatClick?.(p.id))}
             className={cn(
-              "seat-token absolute flex flex-col items-center justify-center gap-0.5 border-2 border-ink px-1 text-center shadow-brutal-sm outline-none",
+              "seat-token absolute flex flex-col items-center justify-center gap-0.5 border border-ink px-1 text-center shadow-brutal-sm outline-none",
               "transition-[box-shadow,transform,background-color] duration-150 focus-visible:ring-4 focus-visible:ring-blue",
               picking ? "cursor-crosshair" : draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
               showRoles && good === true && "bg-blue-soft",
@@ -209,11 +209,11 @@ export default function SeatCircle({
               transition: dragging ? "none" : undefined,
             }}
           >
-            <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border-2 border-ink bg-paper-raised text-[11px] font-bold">
+            <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border border-ink bg-paper-raised text-[11px] font-bold">
               {i + 1}
             </span>
             {sel && (
-              <span className="absolute -top-2.5 -right-2.5 border-2 border-ink bg-lime px-1 text-[11px] font-bold text-on-bright">
+              <span className="absolute -top-2.5 -right-2.5 border border-ink bg-lime px-1 text-[11px] font-bold text-on-bright">
                 {sel}
               </span>
             )}
@@ -263,7 +263,7 @@ function StatusRow({ p, state, showRoles, extra = [], size }) {
         <span
           key={k}
           title={title}
-          className="grid place-items-center rounded-full border-2 border-ink bg-paper-raised"
+          className="grid place-items-center rounded-full border border-ink bg-paper-raised"
           style={{ width: Math.max(20, size * 0.22), height: Math.max(20, size * 0.22), fontSize: Math.max(10, size * 0.12) }}
         >
           {icon}
@@ -272,3 +272,4 @@ function StatusRow({ p, state, showRoles, extra = [], size }) {
     </span>
   );
 }
+

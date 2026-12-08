@@ -1,10 +1,30 @@
 // Roles de Roles.pdf (Trouble Brewing, versión del grupo). No hay roles extra.
 
 export const TEAMS = {
-  civil: { label: "Civil", plural: "Civiles", good: true, tone: "blue" },
-  forastero: { label: "Forastero", plural: "Forasteros", good: true, tone: "violet" },
-  minion: { label: "Minion", plural: "Minions", good: false, tone: "orange" },
-  demonio: { label: "Demonio", plural: "Demonios", good: false, tone: "pink" },
+  civil: {
+    label: "Civil",
+    plural: "Civiles",
+    good: true,
+    color: "rgb(113, 113, 255)",
+  },
+  forastero: {
+    label: "Forastero",
+    plural: "Forasteros",
+    good: true,
+    color: "rgb(185, 222, 249)",
+  },
+  minion: {
+    label: "Minion",
+    plural: "Minions",
+    good: false,
+    color: "rgb(247, 124, 99)",
+  },
+  demonio: {
+    label: "Demonio",
+    plural: "Demonios",
+    good: false,
+    color: "rgb(243, 58, 21)",
+  },
 };
 
 export const TEAM_ORDER = ["civil", "forastero", "minion", "demonio"];
@@ -120,13 +140,6 @@ export const ROLES = {
     team: "forastero",
     icon: "😇",
     ability: "Si es ejecutado, el equipo del Bien pierde inmediatamente.",
-  },
-  torpe: {
-    name: "Torpe",
-    team: "forastero",
-    icon: "🤕",
-    ability:
-      "Al morir anuncia su rol y elige un jugador vivo: si es del Mal, gana el Mal; si es bueno, no pasa nada.",
   },
 
   // ---------- MINIONS ----------

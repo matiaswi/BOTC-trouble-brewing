@@ -45,3 +45,10 @@ body {
 .timer-flash {
   animation: timer-flash 0.6s steps(1, end) infinite;
 }
+
+
+@theme {
+  --shadow-brutal-sm: 1px 1px 0px var(--ink);
+  --shadow-brutal: 1px 1px 0px var(--ink);
+  --shadow-brutal-lg: 1px 1px 0px var(--ink);
+}

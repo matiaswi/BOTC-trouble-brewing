@@ -51,7 +51,7 @@ export default function TimerCard({ ticker }) {
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className={cn("border-2 border-ink bg-paper-raised py-1 text-center font-mono text-5xl font-black tabular-nums", finished && "timer-flash")}>
+        <div className={cn("border border-ink bg-paper-raised py-1 text-center font-mono text-5xl font-black tabular-nums", finished && "timer-flash")}>
           {finished ? "¡TIEMPO!" : fmt(remaining)}
         </div>
         <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
@@ -110,3 +110,4 @@ export default function TimerCard({ ticker }) {
     </Card>
   );
 }
+
