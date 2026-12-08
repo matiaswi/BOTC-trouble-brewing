@@ -3,8 +3,15 @@ import { ROLES, TEAMS, TEAM_ORDER, ROLE_IDS } from "../data/roles.js";
 
 export function TeamBadge({ team, className }) {
   if (!team) return null;
+
   return (
-    <Badge tone={TEAMS[team].tone} className={className}>
+    <Badge
+      className={className}
+      style={{
+        backgroundColor: TEAMS[team].color,
+        color: "#171717",
+      }}
+    >
       {TEAMS[team].label}
     </Badge>
   );
@@ -87,11 +94,12 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
                     onClick={() => onPick(r)}
                     title={ROLES[r].ability}
                     className={cn(
-                      "flex min-h-12 cursor-pointer flex-col items-start justify-center border border-ink px-2 py-1.5 text-left text-sm font-semibold shadow-brutal-sm transition-[translate,box-shadow] duration-100",
-                      "hover:-translate-x-px hover:-translate-y-px hover:shadow-brutal active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
-                      "disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-0",
-                      active ? (TEAMS[t].good ? "bg-blue text-on-bright" : "bg-pink text-on-bright") : "bg-paper-raised",
-                    )}
+                                  "flex min-h-12 cursor-pointer flex-col items-start justify-center border border-ink px-2 py-1.5 text-left text-sm font-semibold shadow-brutal-sm transition-[translate,box-shadow] duration-100",
+                                  "hover:-translate-x-px hover:-translate-y-px hover:shadow-brutal active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
+                                  "disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-0",
+                                  active ? "text-[#171717]" : "bg-paper-raised",
+                                )}
+                                style={active ? { backgroundColor: TEAMS[t].color } : undefined}
                   >
                     <span>
                       <span aria-hidden>{ROLES[r].icon}</span> {labelFor ? labelFor(r) : ROLES[r].name}

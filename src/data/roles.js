@@ -1,10 +1,30 @@
 // Roles de Roles.pdf (Trouble Brewing, versión del grupo). No hay roles extra.
 
 export const TEAMS = {
-  civil: { label: "Civil", plural: "Civiles", good: true, tone: "blue" },
-  forastero: { label: "Forastero", plural: "Forasteros", good: true, tone: "violet" },
-  minion: { label: "Minion", plural: "Minions", good: false, tone: "orange" },
-  demonio: { label: "Demonio", plural: "Demonios", good: false, tone: "pink" },
+  civil: {
+    label: "Civil",
+    plural: "Civiles",
+    good: true,
+    color: "rgb(113, 113, 255)",
+  },
+  forastero: {
+    label: "Forastero",
+    plural: "Forasteros",
+    good: true,
+    color: "rgb(185, 222, 249)",
+  },
+  minion: {
+    label: "Minion",
+    plural: "Minions",
+    good: false,
+    color: "rgb(247, 124, 99)",
+  },
+  demonio: {
+    label: "Demonio",
+    plural: "Demonios",
+    good: false,
+    color: "rgb(243, 58, 21)",
+  },
 };
 
 export const TEAM_ORDER = ["civil", "forastero", "minion", "demonio"];
@@ -14,7 +34,7 @@ export const ROLES = {
   chef: {
     name: "Chef",
     team: "civil",
-    icon: "🍳",
+    icon: "👨‍🍳",
     ability:
       "1ª noche: sabe cuántos pares de jugadores del Mal están sentados juntos (3 malos seguidos = 2 pares).",
   },
@@ -66,7 +86,7 @@ export const ROLES = {
   monje: {
     name: "Monje",
     team: "civil",
-    icon: "🙏",
+    icon: "✝️",
     ability: "Cada noche (salvo la 1ª) protege a un jugador (no a sí mismo) del DEMONIO.",
   },
   cazador: {
@@ -90,7 +110,7 @@ export const ROLES = {
   virgen: {
     name: "Virgen",
     team: "civil",
-    icon: "🕊️",
+    icon: "🙏",
     ability:
       "La 1ª vez que la nominan, si quien nomina es CIVIL, ese civil es ejecutado al instante y termina el día.",
   },
@@ -112,7 +132,7 @@ export const ROLES = {
   recluso: {
     name: "Recluso",
     team: "forastero",
-    icon: "🏚️",
+    icon: "🕯️",
     ability: "Podría registrarse como MINION o DEMONIO ante habilidades, incluso muerto.",
   },
   santo: {
@@ -121,19 +141,12 @@ export const ROLES = {
     icon: "😇",
     ability: "Si es ejecutado, el equipo del Bien pierde inmediatamente.",
   },
-  torpe: {
-    name: "Torpe",
-    team: "forastero",
-    icon: "🤕",
-    ability:
-      "Al morir anuncia su rol y elige un jugador vivo: si es del Mal, gana el Mal; si es bueno, no pasa nada.",
-  },
 
   // ---------- MINIONS ----------
   baron: {
     name: "Barón",
     team: "minion",
-    icon: "🎖️",
+    icon: "⚔️",
     ability: "[+2 FORASTEROS] (se agregan 2 forasteros y se quitan 2 civiles).",
   },
   envenenador: {

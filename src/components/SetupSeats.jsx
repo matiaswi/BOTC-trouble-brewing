@@ -49,7 +49,7 @@ export default function SetupSeats({ settings, setSettings }) {
       <div className="flex flex-col gap-4">
         <Card>
           <CardHeader>
-            <CardTitle as="h2">1 · Armar la ronda</CardTitle>
+            <CardTitle as="h2">1 · Ronda de Jugadores</CardTitle>
             <CardDescription>Cargá a los jugadores en el orden en que están sentados (sentido horario).</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
@@ -125,7 +125,7 @@ export default function SetupSeats({ settings, setSettings }) {
         </Card>
 
         {count < MIN_PLAYERS && <Alert tone="info">Se necesitan al menos {MIN_PLAYERS} jugadores.</Alert>}
-        {count > 15 && <Alert tone="warning">La tabla oficial llega a 15 jugadores; los extra se cuentan como civiles.</Alert>}
+        {count > 15 && <Alert tone="warning">ATENCIÓN: El juego base llega hasta 15 jugadores. (Por el momento este app NO tiene la posibilidad de agregar VIAJANTES.)</Alert>}
 
           <div className="flex flex-col items-center gap-3">
             <Button
