@@ -10,10 +10,7 @@ PASO 2:
 ULTIMO PASO:
 - Exportar estadísticas.
 - Incorporar un botón para ocultar todo salvo el cronómetro.
-- El timer poner opciones de minutos: 3,4,5,6,8,10
-
-
-
+- Cuando se selecciona un jugador/rol, que el borde se marque en color amarillo intenso. 
 
 CHEQUEAR CONTRA NUESTRO EXCEL.
 

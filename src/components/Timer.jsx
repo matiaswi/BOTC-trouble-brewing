@@ -32,7 +32,7 @@ export function useTimerTicker() {
   return { remaining: remainingOf(t, now), running: !!t.endsAt, finished: !!t.firedAt && !t.endsAt };
 }
 
-const PRESETS = [1, 2, 3, 5, 8, 10];
+const PRESETS = [3, 4, 5, 6, 8, 10];
 
 export default function TimerCard({ ticker }) {
   const { state, dispatch } = useStore();

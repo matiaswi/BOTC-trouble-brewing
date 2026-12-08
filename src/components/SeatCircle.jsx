@@ -214,9 +214,11 @@ export default function SeatCircle({
                   : undefined,
             }}
           >
-            <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border border-ink bg-paper-raised text-[11px] font-bold">
-              {i + 1}
-            </span>
+            {state.phase !== "game" && (
+              <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border border-ink bg-paper-raised text-[11px] font-bold">
+                {i + 1}
+              </span>
+            )}
             {sel && (
               <span className="absolute -top-2.5 -right-2.5 border border-ink bg-lime px-1 text-[11px] font-bold text-on-bright">
                 {sel}
