@@ -33,18 +33,10 @@ export default function GrimoireList({ onOpen }) {
             <IconToggle on={p.poisoned} label="Envenenado" onClick={() => dispatch({ type: "TOGGLE_POISON", id: p.id })}>
               🧪
             </IconToggle>
-            <IconToggle
-              on={!p.alive && p.deadVote}
-              disabled={p.alive}
-              label={p.deadVote ? "Tiene voto de muerto" : "Ya votó muerto"}
-              onClick={() => dispatch({ type: "TOGGLE_DEAD_VOTE", id: p.id })}
-            >
-              {p.alive || p.deadVote ? "🗳️" : "🚫"}
-            </IconToggle>
           </div>
         );
       })}
-      <p className="pt-1 text-xs text-ink-muted">💀 vivo/muerto · 🧪 envenenado · 🗳️ voto de muerto disponible (🚫 ya votó)</p>
+      <p className="pt-1 text-xs text-ink-muted">💀 vivo/muerto · 🧪 envenenado</p>
     </div>
   );
 }

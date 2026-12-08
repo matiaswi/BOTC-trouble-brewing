@@ -112,11 +112,10 @@ export function PlayerDialog({ playerId, onClose }) {
         <div className="flex flex-col gap-3">
           <Toggle id="sw-alive" label="Vivo" checked={p.alive} onChange={() => dispatch({ type: "TOGGLE_ALIVE", id: p.id })} />
           <Toggle id="sw-poison" label="🧪 Envenenado" checked={p.poisoned} onChange={() => dispatch({ type: "TOGGLE_POISON", id: p.id })} />
-          {!p.alive && <Toggle id="sw-vote" label="🗳️ Le queda su voto de muerto" checked={p.deadVote} onChange={() => dispatch({ type: "TOGGLE_DEAD_VOTE", id: p.id })} />}
           {p.role !== "diablillo" && (
             <Toggle
               id="sw-rh"
-              label="🎯 Falso positivo de la Adivina"
+              label="🔮 Falso positivo de la Adivina"
               checked={state.redHerring === p.id}
               onChange={(v) => dispatch({ type: "SET", key: "redHerring", value: v ? p.id : null })}
             />

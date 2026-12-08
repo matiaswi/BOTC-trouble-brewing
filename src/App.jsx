@@ -11,6 +11,7 @@ import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
 import GrimoireList from "./components/GrimoireList.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
 import { fmt, useTimerTicker } from "./components/Timer.jsx";
+import { ROLES, TEAMS } from "./data/roles.js";
 
 export default function App() {
   const { state } = useStore();
@@ -176,10 +177,12 @@ function Game({ settings, ticker }) {
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(380px,480px)]">
+      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
         <div className="min-w-0">
           <SeatCircle
             state={state}
+            draggable={false}
+            colorByTeam={true}
             showRoles={!settings.hideRoles}
             moveMode={settings.moveMode}
             onMove={(fromId, toId) => dispatch({ type: "MOVE_PLAYER", fromId, toId, mode: settings.moveMode })}
@@ -198,8 +201,12 @@ function Game({ settings, ticker }) {
             </div>
             {!settings.hideRoles && (
               <div className="mt-1 flex gap-1.5">
-                <Badge tone="blue">Bien {alive.length - evilAlive}</Badge>
-                <Badge tone="pink">Mal {evilAlive}</Badge>
+                <Badge style={{ backgroundColor: TEAMS.civil.color, color: "#171717" }}>
+                  Bien {alive.length - evilAlive}
+                </Badge>
+                <Badge style={{ backgroundColor: TEAMS.minion.color, color: "#171717" }}>
+                  Mal {evilAlive}
+                </Badge>
               </div>
             )}
             {picker && <div className="mt-2 text-xs font-semibold">Tocá un asiento para elegir</div>}

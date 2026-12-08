@@ -11,7 +11,7 @@ export const TEAMS = {
     label: "Forastero",
     plural: "Forasteros",
     good: true,
-    color: "rgb(151, 197, 230)",
+    color: "rgb(162, 207, 240)",
   },
   minion: {
     label: "Minion",
