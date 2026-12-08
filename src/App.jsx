@@ -180,6 +180,7 @@ function Game({ settings, ticker }) {
         <div className="min-w-0">
           <SeatCircle
             state={state}
+            draggable={false}
             showRoles={!settings.hideRoles}
             moveMode={settings.moveMode}
             onMove={(fromId, toId) => dispatch({ type: "MOVE_PLAYER", fromId, toId, mode: settings.moveMode })}
