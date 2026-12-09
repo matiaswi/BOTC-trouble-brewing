@@ -219,11 +219,6 @@ export default function SeatCircle({
                 {i + 1}
               </span>
             )}
-            {sel && (
-              <span className="absolute -top-2.5 -right-2.5 border border-ink bg-lime px-1 text-[11px] font-bold text-on-bright">
-                {sel}
-              </span>
-            )}
             {showRoles && role && (
               <span className="leading-none" style={{ fontSize: token * 0.26 }} aria-hidden>
                 {p.alive ? role.icon : "💀"}
@@ -256,7 +251,15 @@ export default function SeatCircle({
                 {p.role === "borracho" && p.drunkAs ? ` (${ROLES[p.drunkAs].name})` : ""}
               </span>
             )}
-            <StatusRow p={p} state={state} showRoles={showRoles} extra={marks[p.id]} size={token} />
+            <StatusRow
+              p={p}
+              state={state}
+              showRoles={showRoles}
+              extra={marks[p.id]}
+              size={token}
+              inwardX={centerX - c.x}
+              inwardY={centerY - c.y}
+            />
           </div>
         );
       })}
@@ -264,23 +267,41 @@ export default function SeatCircle({
   );
 }
 
-function StatusRow({ p, state, showRoles, extra = [], size }) {
+
+function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY }) {
   const items = [];
+
   if (showRoles) {
     if (p.poisoned) items.push(["🧪", "Envenenado"]);
-    if (p.role === "borracho") items.push(["🍺", "Borracho"]);
+    if (p.role === "borracho") items.push(["🍷", "Borracho"]);
     if (state.redHerring === p.id) items.push(["🔮", "Falso positivo de la Adivina"]);
   }
+
   for (const e of extra) items.push(e);
   if (!items.length) return null;
+
+  const horizontal = inwardX >= 0 ? "right" : "left";
+  const vertical = inwardY >= 0 ? "bottom" : "top";
+
   return (
-    <span className="absolute -bottom-3 left-1/2 flex -translate-x-1/2 gap-0.5">
+    <span
+  className="absolute flex gap-0.5"
+  style={{
+    [vertical]: 0,
+    [horizontal]: 0,
+    transform: `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`,
+  }}
+>
       {items.map(([icon, title], k) => (
         <span
           key={k}
           title={title}
           className="grid place-items-center rounded-full border border-ink bg-paper-raised"
-          style={{ width: Math.max(20, size * 0.22), height: Math.max(20, size * 0.22), fontSize: Math.max(10, size * 0.12) }}
+          style={{
+            width: Math.max(36, size * 0.38),
+            height: Math.max(36, size * 0.38),
+            fontSize: Math.max(20, size * 0.22),
+          }}
         >
           {icon}
         </span>
