@@ -32,7 +32,7 @@ export function useTimerTicker() {
   return { remaining: remainingOf(t, now), running: !!t.endsAt, finished: !!t.firedAt && !t.endsAt };
 }
 
-const PRESETS = [3, 4, 5, 6, 8, 10];
+const PRESETS = [3, 4, 5, 6, 8];
 
 export default function TimerCard({ ticker }) {
   const { state, dispatch } = useStore();
@@ -71,13 +71,10 @@ export default function TimerCard({ ticker }) {
               <Play /> {remaining < total && remaining > 0 ? "Seguir" : "Iniciar"}
             </Button>
           )}
-          <Button variant="secondary" onClick={() => dispatch({ type: "TIMER_RESET" })}>
+          <Button variant="secondary" className="px-2.5" onClick={() => dispatch({ type: "TIMER_RESET" })}>
             <RotateCcw /> Reiniciar
           </Button>
-          <Button variant="secondary" onClick={() => dispatch({ type: "TIMER_ADD", ms: 60000 })}>
-            +1 min
-          </Button>
-          <Button variant="secondary" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
+          <Button variant="secondary" className="px-3" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
             +30 s
           </Button>
         </div>

@@ -10,7 +10,6 @@ PASO 2:
 ULTIMO PASO:
 - Exportar estadísticas.
 - Incorporar un botón para ocultar todo salvo el cronómetro.
-- Que los estados (borracho, envenenado, protegido) sean círculos en las esquinas.
 
 
 CHEQUEAR CONTRA NUESTRO EXCEL.
