@@ -174,6 +174,9 @@ export default function SeatCircle({
         const good = isGood(p);
         const evil = isEvil(p);
         const isOver = drag?.over === p.id;
+        const isExtreme = i === Math.floor(n / 2) - 1 ||
+                  i === Math.ceil(n / 2);
+        if (isExtreme) console.log("EXTREMO:", p.name, i, centerOf(i));
         const sel = selected[p.id];
         const hl = highlight.includes(p.id);
         return (
@@ -259,6 +262,7 @@ export default function SeatCircle({
               size={token}
               inwardX={centerX - c.x}
               inwardY={centerY - c.y}
+              isExtreme={isExtreme}
             />
           </div>
         );
@@ -268,7 +272,7 @@ export default function SeatCircle({
 }
 
 
-function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY }) {
+function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, isExtreme  }) {
   const items = [];
 
   if (showRoles) {
@@ -289,7 +293,11 @@ function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY }) 
   style={{
     [vertical]: 0,
     [horizontal]: 0,
-    transform: `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`,
+    transform: isExtreme
+  ? `translate(${horizontal === "left" ? "-50%" : "50%"}, ${vertical === "top" ? "-10%" : "70%"})`
+  : inwardX >= 0
+    ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
+    : `translate(-50%, ${vertical === "top" ? "-10%" : "10%"})`,
   }}
 >
       {items.map(([icon, title], k) => (
