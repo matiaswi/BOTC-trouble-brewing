@@ -17,7 +17,7 @@ export function dayDecorations(state, exec) {
  * Panel del día. La nominación y la votación se hacen en la mesa, sin la app:
  * acá solo se registra la ejecución y las habilidades de día.
  */
-export default function DayPanel({ setPicker, ticker, exec, setExec }) {
+export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
   const alive = alivePlayers(state);
   const need = votesNeeded(state);
@@ -93,7 +93,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
           )}
         </CardContent>
       </Card>
-      <TimerCard ticker={ticker} />
+      <TimerCard ticker={ticker} onEnterFullscreen={onEnterTimerFullscreen} />
 
       <VirginCard />
       <SlayerCard />

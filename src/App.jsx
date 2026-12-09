@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Dialog, Tabs, cn } from "@streamuilib/react";
-import { Eye, EyeOff, Moon, RefreshCcw, Sun } from "lucide-react";
+import { Moon, RefreshCcw, Sun } from "lucide-react";
 import { useStore, loadSettings, saveSettings } from "./state/store.jsx";
 import { alivePlayers, isEvil, phaseLabel, winCheck } from "./state/logic.js";
 import SetupSeats from "./components/SetupSeats.jsx";
@@ -10,12 +10,13 @@ import NightAssistant, { nightDecorations, useNight } from "./components/NightAs
 import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
 import GrimoireList from "./components/GrimoireList.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
-import { fmt, useTimerTicker } from "./components/Timer.jsx";
+import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAMS } from "./data/roles.js";
 
 export default function App() {
   const { state } = useStore();
   const [settings, setSettingsRaw] = useState(loadSettings);
+  const [timerFullscreen, setTimerFullscreen] = useState(false);
   const setSettings = (s) => {
     setSettingsRaw(s);
     saveSettings(s);
@@ -28,16 +29,34 @@ export default function App() {
 
   return (
     <div className="min-h-dvh bg-paper text-ink">
-      <Header settings={settings} setSettings={setSettings} ticker={ticker} />
-      <main className="mx-auto max-w-[1500px] px-3 pt-4 pb-10 sm:px-5">
-        {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
-        {state.phase === "roles" && <SetupRoles settings={settings} />}
-        {state.phase === "game" && <Game settings={settings} ticker={ticker} />}
-      </main>
-      <AlertsDialog />
+      {timerFullscreen ? (
+        <div className="flex min-h-dvh items-center justify-center px-4 py-8">
+          <TimerCard
+            ticker={ticker}
+            fullscreen
+            onShowBoard={() => setTimerFullscreen(false)}
+          />
+        </div>
+      ) : (
+        <>
+          <Header settings={settings} setSettings={setSettings} ticker={ticker} />
+          <main className="mx-auto max-w-[1500px] px-3 pt-4 pb-10 sm:px-5">
+            {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
+            {state.phase === "roles" && <SetupRoles settings={settings} />}
+            {state.phase === "game" && (
+              <Game
+                settings={settings}
+                ticker={ticker}
+                onEnterTimerFullscreen={() => setTimerFullscreen(true)}
+              />
+            )}
+          </main>
+          <AlertsDialog />
+        </>
+      )}
     </div>
   );
-}
+  }
 
 // ---------------------------------------------------------------------------
 
@@ -67,17 +86,6 @@ function Header({ settings, setSettings, ticker }) {
             </Badge>
           )}
         </div>
-        {inGame && (
-          <Button
-            size="sm"
-            variant={settings.hideRoles ? "pink" : "secondary"}
-            onClick={() => setSettings({ ...settings, hideRoles: !settings.hideRoles })}
-            title="Ocultar roles de la pantalla (vista pública)"
-          >
-            {settings.hideRoles ? <EyeOff /> : <Eye />}
-            <span className="hidden sm:inline">{settings.hideRoles ? "Roles ocultos" : "Roles visibles"}</span>
-          </Button>
-        )}
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
@@ -128,7 +136,7 @@ function Header({ settings, setSettings, ticker }) {
 
 // ---------------------------------------------------------------------------
 
-function Game({ settings, ticker }) {
+function Game({ settings, ticker, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
   const [picker, setPicker] = useState(null);
   const [openPlayer, setOpenPlayer] = useState(null);
@@ -153,7 +161,13 @@ function Game({ settings, ticker }) {
       content: state.isNight ? (
         <NightAssistant setPicker={setPicker} onShow={setShow} />
       ) : (
-        <DayPanel setPicker={setPicker} ticker={ticker} exec={exec} setExec={setExec} />
+        <DayPanel
+          setPicker={setPicker}
+          ticker={ticker}
+          exec={exec}
+          setExec={setExec}
+          onEnterTimerFullscreen={onEnterTimerFullscreen}
+        />
       ),
     },
     { id: "grim", label: "📜 Grimorio", content: <GrimoireList onOpen={setOpenPlayer} /> },

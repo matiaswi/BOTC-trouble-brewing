@@ -34,7 +34,7 @@ export function useTimerTicker() {
 
 const PRESETS = [3, 4, 5, 6, 8];
 
-export default function TimerCard({ ticker }) {
+export default function TimerCard({ ticker, fullscreen = false, onEnterFullscreen, onShowBoard }) {
   const { state, dispatch } = useStore();
   const t = state.timer;
   const [mins, setMins] = useState(String(t.minutes));
@@ -44,14 +44,21 @@ export default function TimerCard({ ticker }) {
   useEffect(() => setMins(String(t.minutes)), [t.minutes]);
 
   return (
-    <Card tone={finished ? "pink" : running ? "lime" : "paper"}>
+    <Card
+        tone={finished ? "pink" : running ? "lime" : "paper"}
+        className={fullscreen ? "w-full max-w-3xl" : ""}
+      >
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle className={`flex items-center gap-2 ${fullscreen ? "justify-center text-2xl" : ""}`}>
           <TimerIcon className="size-5" /> Timer del día
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className={cn("border border-ink bg-paper-raised py-1 text-center font-mono text-5xl font-black tabular-nums", finished && "timer-flash")}>
+        <div className={cn(
+          "border border-ink bg-paper-raised py-4 text-center font-mono font-black tabular-nums",
+          fullscreen ? "text-8xl sm:text-9xl" : "text-5xl",
+          finished && "timer-flash"
+        )}>
           {finished ? "¡TIEMPO!" : fmt(remaining)}
         </div>
         <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
@@ -66,6 +73,7 @@ export default function TimerCard({ ticker }) {
                 unlockAudio();
                 if (finished) dispatch({ type: "TIMER_RESET" });
                 dispatch({ type: "TIMER_START" });
+                onEnterFullscreen?.();
               }}
             >
               <Play /> {remaining < total && remaining > 0 ? "Seguir" : "Iniciar"}
@@ -103,6 +111,19 @@ export default function TimerCard({ ticker }) {
             🔔
           </Button>
         </div>
+        {fullscreen && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="mt-12 mx-auto w-fit px-8 bg-violet-600 text-lg font-black text-white hover:bg-violet-700"
+            onClick={() => {
+              console.log("MOSTRAR TABLERO: clic detectado");
+              onShowBoard?.();
+            }}
+          >
+            MOSTRAR TABLERO
+          </Button>
+        )}
       </CardContent>
     </Card>
   );
