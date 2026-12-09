@@ -8,8 +8,7 @@ PASO 2:
 
 
 ULTIMO PASO:
-- Exportar estadísticas.
-- Incorporar un botón para ocultar todo salvo el cronómetro.
+- Exportar estadísticas. 
 
 
 CHEQUEAR CONTRA NUESTRO EXCEL.

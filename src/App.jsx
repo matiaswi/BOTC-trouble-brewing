@@ -2,7 +2,7 @@ import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Dialog, Tabs, cn } from "@streamuilib/react";
 import { Moon, RefreshCcw, Sun } from "lucide-react";
 import { useStore, loadSettings, saveSettings } from "./state/store.jsx";
-import { alivePlayers, isEvil, phaseLabel, winCheck } from "./state/logic.js";
+import { alivePlayers, isEvil, phaseLabel, votesNeeded, winCheck } from "./state/logic.js";
 import SetupSeats from "./components/SetupSeats.jsx";
 import SetupRoles from "./components/SetupRoles.jsx";
 import SeatCircle from "./components/SeatCircle.jsx";
@@ -27,10 +27,38 @@ export default function App() {
     document.documentElement.classList.toggle("dark", !!settings.dark);
   }, [settings.dark]);
 
-  return (
+    return (
     <div className="min-h-dvh bg-paper text-ink">
       {timerFullscreen ? (
-        <div className="flex min-h-dvh items-center justify-center px-4 py-8">
+        <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-8">
+          <div className="w-full max-w-3xl">
+            <h2 className="mb-4 text-center text-3xl font-black">
+              <span className="inline-flex items-center justify-center gap-2">
+                ☀️ {phaseLabel(state)}
+              </span>
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3 text-center">
+              <div className="border border-ink bg-paper-raised px-3 py-3 shadow-brutal-sm">
+                <div className="text-3xl font-black">
+                  {alivePlayers(state).length}/{state.players.length}
+                </div>
+                <div className="text-sm font-semibold uppercase text-ink-muted">
+                  Vivos
+                </div>
+              </div>
+
+              <div className="border border-ink bg-paper-raised px-3 py-3 shadow-brutal-sm">
+                <div className="text-3xl font-black">
+                  {votesNeeded(state)}
+                </div>
+                <div className="text-sm font-semibold uppercase text-ink-muted">
+                  Votos para ejecutar
+                </div>
+              </div>
+            </div>
+          </div>
+
           <TimerCard
             ticker={ticker}
             fullscreen
