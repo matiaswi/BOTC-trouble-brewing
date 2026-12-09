@@ -44,17 +44,10 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
         <Stat label="Votos para ejecutar" value={need} />
       </div>
 
+
       {/* Ejecución */}
       <Card tone={executedToday ? "pink" : "paper"}>
         <CardHeader className="pb-2">
-          <CardTitle className="flex items-center gap-2">
-            <Gavel className="size-5" /> Ejecución · Día {state.day}
-          </CardTitle>
-          {!executedToday && (
-            <CardDescription>
-              La nominación y la votación se hacen en la mesa. Hacen falta <b>{need}</b> votos o más, y un empate no ejecuta a nadie.
-            </CardDescription>
-          )}
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {executedToday ? (
@@ -62,7 +55,6 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
               <p className="text-lg font-bold">
                 💀 {executedToday.name} fue ejecutado <span className="font-normal">({roleName(executedToday.role)})</span>
               </p>
-              <p className="text-sm">Solo hay 1 ejecución por día. Esta noche se despierta el Sepulturero, si está en juego.</p>
               <Button size="sm" variant="secondary" onClick={() => dispatch({ type: "UNDO_EXECUTION" })}>
                 <Undo2 /> Deshacer ejecución
               </Button>
@@ -82,7 +74,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
                       type="button"
                       onClick={() => setExec({ target: p.id })}
                       className={cn(
-                        "cursor-pointer truncate border border-ink px-2 py-2 text-left text-sm font-semibold shadow-brutal-sm",
+                        "cursor-pointer truncate border-2 border-ink px-2 py-2 text-left text-sm font-semibold shadow-brutal-sm",
                         exec.target === p.id ? "bg-pink text-on-bright" : "bg-paper-raised",
                       )}
                     >
@@ -103,7 +95,6 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
           )}
         </CardContent>
       </Card>
-
       <TimerCard ticker={ticker} />
 
       <VirginCard />
