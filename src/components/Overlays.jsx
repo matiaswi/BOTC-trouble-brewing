@@ -138,7 +138,7 @@ export function PlayerDialog({ playerId, onClose }) {
 function Toggle({ id, label, checked, onChange }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span id={id} className="text-sm font-semibold">
+      <span id={id} className="text-lg font-semibold">
         {label}
       </span>
       <Switch aria-labelledby={id} checked={checked} onCheckedChange={onChange} />

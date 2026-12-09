@@ -46,9 +46,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
 
 
       {/* Ejecución */}
-      <Card tone={executedToday ? "pink" : "paper"}>
-        <CardHeader className="pb-2">
-        </CardHeader>
+      <Card tone={executedToday ? "pink" : "paper"}> 
         <CardContent className="flex flex-col gap-3">
           {executedToday ? (
             <>
@@ -114,9 +112,9 @@ export default function DayPanel({ setPicker, ticker, exec, setExec }) {
 
 function Stat({ label, value }) {
   return (
-    <div className="border border-ink bg-paper-raised px-1 py-2 shadow-brutal-sm">
-      <div className="text-2xl font-black">{value}</div>
-      <div className="text-[11px] leading-tight font-semibold text-ink-muted uppercase">{label}</div>
+    <div className="flex flex-col items-center justify-center text-center border border-ink bg-paper-raised px-1 py-2 shadow-brutal-sm">
+      <div className="text-3xl font-black">{value}</div>
+      <div className="text-sm leading-tight font-semibold text-ink-muted uppercase">{label}</div>
     </div>
   );
 }
