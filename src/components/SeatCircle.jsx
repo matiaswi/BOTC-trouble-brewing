@@ -69,6 +69,12 @@ export default function SeatCircle({
   };
 };
 
+const topIndex = players.reduce(
+  (bestIndex, _, i) =>
+    centerOf(i).y < centerOf(bestIndex).y ? i : bestIndex,
+  0
+);
+
 
   const local = (e) => {
     const r = box.current.getBoundingClientRect();
@@ -176,6 +182,7 @@ export default function SeatCircle({
         const isOver = drag?.over === p.id;
         const isExtreme = i === Math.floor(n / 2) - 1 ||
                   i === Math.ceil(n / 2);
+        const isTop = i === topIndex;
         if (isExtreme) console.log("EXTREMO:", p.name, i, centerOf(i));
         const sel = selected[p.id];
         const hl = highlight.includes(p.id);
@@ -263,6 +270,7 @@ export default function SeatCircle({
               inwardX={centerX - c.x}
               inwardY={centerY - c.y}
               isExtreme={isExtreme}
+              isTop={isTop}
             />
           </div>
         );
@@ -272,7 +280,7 @@ export default function SeatCircle({
 }
 
 
-function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, isExtreme  }) {
+function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, isExtreme, isTop }) {
   const items = [];
 
   if (showRoles) {
@@ -291,15 +299,19 @@ function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, is
     <span
   className="absolute flex gap-0.5"
   style={{
-    [vertical]: 0,
-    [horizontal]: 0,
-    transform: isExtreme
-  ? `translate(${horizontal === "left" ? "-50%" : "50%"}, ${vertical === "top" ? "-10%" : "70%"})`
-  : inwardX >= 0
-    ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
-    : `translate(-50%, ${vertical === "top" ? "-10%" : "10%"})`,
+    ...(isTop
+      ? { left: "50%", top: "100%" }
+      : { [vertical]: 0, [horizontal]: 0 }),
+
+    transform: isTop
+      ? "translate(-50%, 0%)"
+      : isExtreme
+        ? `translate(${horizontal === "left" ? "-50%" : "50%"}, ${vertical === "top" ? "-10%" : "70%"})`
+        : inwardX >= 0
+          ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
+          : `translate(-50%, ${vertical === "top" ? "-10%" : "10%"})`,
   }}
->
+  >
       {items.map(([icon, title], k) => (
         <span
           key={k}
