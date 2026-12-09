@@ -81,10 +81,16 @@ const rightIndex = players.reduce(
   0
 );
 
-const topIndex = players.reduce(
-  (bestIndex, _, i) =>
-    centerOf(i).y < centerOf(bestIndex).y ? i : bestIndex,
-  0
+const topIndices = new Set(
+  [...players.keys()]
+    .sort((a, b) => centerOf(a).y - centerOf(b).y)
+    .slice(0, n % 2 === 0 ? 2 : 1)
+);
+
+const extremeIndices = new Set(
+  [...topIndices]
+    .flatMap(i => [i - 1, i + 1])
+    .filter(i => i >= 0 && i < n && !topIndices.has(i))
 );
 
 
@@ -192,17 +198,11 @@ const topIndex = players.reduce(
         const good = isGood(p);
         const evil = isEvil(p);
         const isOver = drag?.over === p.id;
-        const extremeIndices = new Set(
-          n % 2 === 0
-            ? [Math.floor(n / 2) - 1, Math.floor(n / 2)]
-            : [Math.floor(n / 2) - 1, Math.ceil(n / 2)]
-        );
         const isExtreme = extremeIndices.has(i);
-        const isTop = n % 2 === 0
-        ? i === topIndex || i === topIndex + 1
-        : i === topIndex;
+        const isTop = topIndices.has(i);
         const isSide = i === leftIndex || i === rightIndex;
         if (isExtreme) console.log("EXTREMO:", p.name, i, centerOf(i));
+        if (isTop) console.log("TOP:", p.name, i, centerOf(i));
         const sel = selected[p.id];
         const hl = highlight.includes(p.id);
         return (
@@ -330,7 +330,7 @@ function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, is
   : isSide
     ? `translate(${inwardX >= 0 ? (horizontal === "left" ? "-10%" : "50%") : "-50%"}, -50%)`
     : isExtreme
-      ? `translate(${horizontal === "left" ? "-10%" : "10%"}, ${vertical === "top" ? "-10%" : "85%"})`
+      ? `translate(${horizontal === "left" ? "-30%" : "30%"}, ${vertical === "top" ? "-10%" : "85%"})`
       : inwardX >= 0
         ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
         : `translate(-50%, ${vertical === "top" ? "-20%" : "20%"})`,
