@@ -192,9 +192,15 @@ const topIndex = players.reduce(
         const good = isGood(p);
         const evil = isEvil(p);
         const isOver = drag?.over === p.id;
-        const isExtreme = i === Math.floor(n / 2) - 1 ||
-                  i === Math.ceil(n / 2);
-        const isTop = i === topIndex;
+        const extremeIndices = new Set(
+          n % 2 === 0
+            ? [Math.floor(n / 2) - 1, Math.floor(n / 2)]
+            : [Math.floor(n / 2) - 1, Math.ceil(n / 2)]
+        );
+        const isExtreme = extremeIndices.has(i);
+        const isTop = n % 2 === 0
+        ? i === topIndex || i === topIndex + 1
+        : i === topIndex;
         const isSide = i === leftIndex || i === rightIndex;
         if (isExtreme) console.log("EXTREMO:", p.name, i, centerOf(i));
         const sel = selected[p.id];
