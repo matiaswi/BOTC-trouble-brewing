@@ -480,8 +480,8 @@ function loadState() {
     const env = JSON.parse(raw);
     if (env?.schema !== SCHEMA || typeof env.state !== "object") throw new Error("schema");
     // Se completan campos faltantes con los valores por defecto.
-    const base = initialState(env.state.timer?.minutes ?? 5);
-    return { ...base, ...env.state, timer: { ...base.timer, ...env.state.timer } };
+    const base = initialState(5);
+    return { ...base, ...env.state, timer: { ...base.timer, ...env.state.timer, minutes: 5, remaining: 300000, endsAt: null, firedAt: null } };
   } catch (e) {
     try {
       localStorage.setItem(`${STORAGE_KEY}:corrupt:${Date.now()}`, raw);

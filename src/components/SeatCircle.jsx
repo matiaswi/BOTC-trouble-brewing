@@ -69,6 +69,18 @@ export default function SeatCircle({
   };
 };
 
+const leftIndex = players.reduce(
+  (bestIndex, _, i) =>
+    centerOf(i).x < centerOf(bestIndex).x ? i : bestIndex,
+  0
+);
+
+const rightIndex = players.reduce(
+  (bestIndex, _, i) =>
+    centerOf(i).x > centerOf(bestIndex).x ? i : bestIndex,
+  0
+);
+
 const topIndex = players.reduce(
   (bestIndex, _, i) =>
     centerOf(i).y < centerOf(bestIndex).y ? i : bestIndex,
@@ -183,6 +195,7 @@ const topIndex = players.reduce(
         const isExtreme = i === Math.floor(n / 2) - 1 ||
                   i === Math.ceil(n / 2);
         const isTop = i === topIndex;
+        const isSide = i === leftIndex || i === rightIndex;
         if (isExtreme) console.log("EXTREMO:", p.name, i, centerOf(i));
         const sel = selected[p.id];
         const hl = highlight.includes(p.id);
@@ -208,7 +221,7 @@ const topIndex = players.reduce(
               dragging && "z-50 scale-110 shadow-brutal-lg",
               isOver && "ring-4 ring-lime",
               hl && "ring-8 ring-lime",
-              sel && "ring-8 ring-lime",
+              sel && "ring-2 ring-lime"
             )}
             style={{
               left: c.x - (token * 1.5) / 2,
@@ -271,6 +284,7 @@ const topIndex = players.reduce(
               inwardY={centerY - c.y}
               isExtreme={isExtreme}
               isTop={isTop}
+              isSide={isSide}
             />
           </div>
         );
@@ -280,7 +294,7 @@ const topIndex = players.reduce(
 }
 
 
-function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, isExtreme, isTop }) {
+function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, isExtreme, isTop, isSide  }) {
   const items = [];
 
   if (showRoles) {
@@ -301,15 +315,19 @@ function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, is
   style={{
     ...(isTop
       ? { left: "50%", top: "100%" }
-      : { [vertical]: 0, [horizontal]: 0 }),
+      : isSide
+        ? { [horizontal]: 0, top: "50%" }
+        : { [vertical]: 0, [horizontal]: 0 }),
 
     transform: isTop
-      ? "translate(-50%, -10%)"
-      : isExtreme
-        ? `translate(${horizontal === "left" ? "-10%" : "10%"}, ${vertical === "top" ? "-10%" : "85%"})`
-        : inwardX >= 0
-          ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
-          : `translate(-50%, ${vertical === "top" ? "-20%" : "20%"})`,
+  ? "translate(-50%, -10%)"
+  : isSide
+    ? `translate(${inwardX >= 0 ? (horizontal === "left" ? "-10%" : "50%") : "-50%"}, -50%)`
+    : isExtreme
+      ? `translate(${horizontal === "left" ? "-10%" : "10%"}, ${vertical === "top" ? "-10%" : "85%"})`
+      : inwardX >= 0
+        ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
+        : `translate(-50%, ${vertical === "top" ? "-20%" : "20%"})`,
   }}
   >
       {items.map(([icon, title], k) => (
