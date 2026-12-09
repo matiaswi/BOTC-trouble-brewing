@@ -54,8 +54,8 @@ export function nightDecorations(state, step, data) {
       if (id) selected[id] = selected[id] ? `${selected[id]}${SLOT_LABEL[k]}` : SLOT_LABEL[k];
     }
   }
-  add(data.monje?.target, ["🛡️", "Protegido por el Monje esta noche"]);
-  add(data.diablillo?.target, ["🗡️", "Atacado por el Diablillo esta noche"]);
+  add(data.monje?.target, ["✝️", "Protegido por el Monje esta noche"]);
+  add(data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
   return { highlight, selected, marks };
 }
 
@@ -627,7 +627,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     <>
       <Instruction>Despertá al Diablillo ({imp.name}). Que señale a quién mata esta noche.</Instruction>
       <SlotPicker state={state} d={d} slot={slot} setSlot={setSlot} choose={choose} label="Ataca a" k="target" />
-      {monkData?.target && <p className="text-xs text-ink-muted">🛡️ Monje protegió a {nameOf(state, monkData.target)}.</p>}
+      {monkData?.target && <p className="text-xs text-ink-muted">✝️ Monje protegió a {nameOf(state, monkData.target)}.</p>}
       {suggestion && <Alert tone={canDie ? "warning" : "info"}>{suggestion}</Alert>}
 
       {target && target.id === imp.id && !imp.poisoned ? (

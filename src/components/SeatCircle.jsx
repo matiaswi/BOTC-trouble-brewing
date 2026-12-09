@@ -285,7 +285,7 @@ function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, is
 
   if (showRoles) {
     if (p.poisoned) items.push(["🧪", "Envenenado"]);
-    if (p.role === "borracho") items.push(["🍷", "Borracho"]);
+    if (p.role === "borracho") items.push(["🍺", "Borracho"]);
     if (state.redHerring === p.id) items.push(["🔮", "Falso positivo de la Adivina"]);
   }
 
@@ -304,9 +304,9 @@ function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, is
       : { [vertical]: 0, [horizontal]: 0 }),
 
     transform: isTop
-      ? "translate(-50%, 0%)"
+      ? "translate(-50%, -10%)"
       : isExtreme
-        ? `translate(${horizontal === "left" ? "-50%" : "50%"}, ${vertical === "top" ? "-10%" : "70%"})`
+        ? `translate(${horizontal === "left" ? "-10%" : "10%"}, ${vertical === "top" ? "-10%" : "85%"})`
         : inwardX >= 0
           ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
           : `translate(-50%, ${vertical === "top" ? "-20%" : "20%"})`,
