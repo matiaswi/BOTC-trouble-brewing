@@ -90,36 +90,37 @@ function Header({ settings, setSettings, ticker }) {
         open={confirm}
         onOpenChange={setConfirm}
         title="¿Empezar una nueva partida?"
-        description="Se borran roles, estados, votos e historial de la partida actual."
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirm(false)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="pink"
-              onClick={() => {
-                dispatch({ type: "NEW_GAME", keepPlayers: false });
-                setConfirm(false);
-              }}
-            >
-              Borrar todo
-            </Button>
-            <Button
-              disabled={!state.players.length}
-              onClick={() => {
-                dispatch({ type: "NEW_GAME", keepPlayers: true });
-                setConfirm(false);
-              }}
-            >
-              Misma ronda, nuevos roles
-            </Button>
-          </>
-        }
+              <div className="flex w-full justify-center gap-2">
+                <Button variant="secondary" onClick={() => setConfirm(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  disabled={!state.players.length}
+                  onClick={() => {
+                    dispatch({ type: "NEW_GAME", keepPlayers: true });
+                    setConfirm(false);
+                  }}
+                >
+                  Misma ronda
+                </Button>
+                <Button
+                  variant="pink"
+                  onClick={() => {
+                    dispatch({ type: "NEW_GAME", keepPlayers: false });
+                    setConfirm(false);
+                  }}
+                >
+                  Borrar todo
+                </Button>
+              </div>
+            }
       >
         <p className="text-sm">
-          <b>Misma ronda</b> conserva los nombres y el orden de asientos (después podés reacomodarlos arrastrando). <b>Borrar todo</b> vuelve a cargar la ronda desde cero.
-        </p>
+        <b>Misma ronda</b> conserva los nombres de los jugadores y el orden de asientos (después podés reacomodarlos).
+        <br /><br />
+        <b>Borrar todo</b> vuelve a cargar la ronda desde cero.
+      </p>
       </Dialog>
     </header>
   );

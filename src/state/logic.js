@@ -116,6 +116,7 @@ const FIRST_NIGHT = [
   "_dusk",
   "_minions",
   "_demon",
+  "_minion_bluffs",
   "envenenador",
   "lavandera",
   "bibliotecario",
@@ -167,8 +168,8 @@ export function nightSteps(state, n) {
       if (!minions.length) continue;
       steps.push({
         id,
-        title: "Info de Minions",
-        icon: "👥",
+        title: "Reconocimiento del Mal",
+        icon: "😈👥",
         holders: minions.map((p) => p.id),
         active: true,
       });
@@ -186,6 +187,21 @@ export function nightSteps(state, n) {
       });
       continue;
     }
+    
+    if (id === "_minion_bluffs") {
+      const minions = state.players.filter((p) => teamOf(p) === "minion");
+      if (!minions.length || !inPlay(state, "buchon")) continue;
+
+      steps.push({
+        id,
+        title: "Info de los Minions",
+        icon: "👥",
+        holders: minions.map((p) => p.id),
+        active: true,
+      });
+      continue;
+    }
+
     if (id === "_newdemon") {
       if (!state.pendingNewDemon) continue;
       steps.push({

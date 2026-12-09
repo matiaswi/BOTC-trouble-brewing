@@ -44,7 +44,10 @@ export function useNight() {
 
 /** Marcas para la ronda durante la noche. */
 export function nightDecorations(state, step, data) {
-  const highlight = step?.holders ?? [];
+  const highlight =
+  step?.id === "_minions"
+    ? [...(step.holders ?? []), ...state.players.filter((p) => p.role === "diablillo").map((p) => p.id)]
+    : step?.holders ?? [];
   const selected = {};
   const marks = {};
   const add = (id, mark) => id && (marks[id] ??= []).push(mark);
@@ -112,6 +115,12 @@ export default function NightAssistant({ setPicker, onShow }) {
 
   if (!step) return null;
   const holders = (step.holders ?? []).map((id) => byId(state, id)).filter(Boolean);
+  if (step.id === "_minions") {
+      const demon = state.players.find((p) => p.role === "diablillo");
+      if (demon) {
+        holders.unshift(demon);
+      }
+    }
   const isLast = idx === steps.length - 1;
 
   return (
@@ -268,9 +277,8 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>¡Todos los jugadores cierran los ojos!</Instruction>
           <ul className="list-disc pl-5 text-sm">
-            <li>Vivos: {state.players.filter((p) => p.alive).length} de {state.players.length}</li>
             {poisoned.length > 0 && <li>Envenenados ahora: {poisoned.map((p) => p.name).join(", ")}</li>}
-            {n === 1 && <li>1ª noche: no hay asesinatos.</li>}
+            {n === 1 && <li>1ª noche: No hay asesinatos.</li>}
           </ul>
         </>
       );
@@ -283,15 +291,9 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá a los Minions ({minions.map((p) => p.name).join(", ")}). Que se reconozcan y señalales al Demonio: <b>{demon?.name}</b>.
+            Despertá al Demonio (<b>{demon?.name}</b>) y a los Minions (<b>{minions.map((p) => p.name).join(", ")}</b>). Que se reconozcan entre sí.
           </Instruction>
-          {inPlay(state, "buchon") && (
-            <Alert tone="info" title="🗣️ Buchón en juego">
-              Informales 3 roles buenos que no están en juego: {bluffs.length ? bluffs.map(roleName).join(", ") : "(definilos en la preparación)"}.
-            </Alert>
-          )}
           {state.players.length < 7 && <p className="text-xs text-ink-muted">ℹ️ Regla oficial: con 5-6 jugadores este paso suele omitirse. Decidís vos.</p>}
-          <ShowButton onShow={onShow} content={{ title: "Tu Demonio es", big: demon?.name, lines: inPlay(state, "buchon") && bluffs.length ? ["No están en juego:", ...bluffs.map(roleName)] : [] }} />
         </>
       );
     }
@@ -307,16 +309,37 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá al Demonio. Señalale a sus Minions: <b>{minions.map((p) => p.name).join(", ") || "—"}</b>. Mostrale 3 roles buenos que no están en juego.
+            Despertá al Demonio. Mostrale 3 roles buenos que no están en juego.
           </Instruction>
           <div className="grid gap-2">
             {[0, 1, 2].map((i) => (
-              <RoleSelect key={i} label={`Rol falso ${i + 1}`} value={bluffs[i]} onChange={(v) => setB(i, v)} roles={Object.keys(ROLES).filter((r) => ["civil", "forastero"].includes(ROLES[r].team) && !state.players.some((p) => p.role === r || p.drunkAs === r))} />
+              <RoleSelect key={i} label={`Rol falso ${i + 1}`} value={bluffs[i]} onChange={(v) => setB(i, v)} roles={Object.keys(ROLES).filter((r) => r !== "borracho" && ["civil", "forastero"].includes(ROLES[r].team) && !state.players.some((p) => p.role === r || p.drunkAs === r))}/>
             ))}
           </div>
           <ShowButton
             onShow={onShow}
             content={{ title: "Tus Minions", big: minions.map((p) => p.name).join(" · ") || "—", lines: ["No están en juego:", ...bluffs.filter(Boolean).map(roleName)] }}
+          />
+        </>
+      );
+    }
+
+    case "_minion_bluffs": {
+      const minions = holders;
+      const bluffs = (state.minionBluffs ?? []).filter(Boolean);
+
+      return (
+        <>
+          <Instruction>
+            Despertá a cada Minion por separado y mostrále 3 roles buenos que no están en juego.
+          </Instruction>
+          <ShowButton
+            onShow={onShow}
+            content={{
+              title: "Roles que no están en juego",
+              big: bluffs.length ? bluffs.map(roleName).join(" · ") : "No se definieron los 3 bluffs",
+              lines: [],
+            }}
           />
         </>
       );
@@ -412,8 +435,6 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>Despertá a la Adivina. Que señale a 2 jugadores. Asentí (SÍ) si uno es el Demonio; negá (NO) si no.</Instruction>
-          <SlotPicker {...sp} label="Jugador A" k="p1" />
-          <SlotPicker {...sp} label="Jugador B" k="p2" />
           {state.redHerring && <p className="text-xs text-ink-muted">🔮 Falso positivo: {nameOf(state, state.redHerring)}</p>}
           {real !== null && (
             <div className="flex flex-wrap items-center justify-between gap-2">
@@ -429,9 +450,6 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
               <ShowButton onShow={onShow} content={{ title: "¿Alguno es el Demonio?", big: value ? "SÍ 👍" : "NO 👎", lines: [] }} label="Mostrar" />
             </div>
           )}
-          <Button size="sm" variant="secondary" onClick={() => patch({ p1: null, p2: null, override: null })}>
-            Limpiar
-          </Button>
           <RegistrationNote state={state} kinds={["recluso"]} />
           <ImpairedNote players={alive} />
         </>
@@ -461,7 +479,6 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>Despertá al Espía y dejalo mirar el grimorio (la ronda con todos los roles y estados) unos segundos.</Instruction>
-          <p className="text-sm text-ink-muted">Tip: cerrá este panel visualmente con el dedo, o mostrale la pantalla directamente.</p>
         </>
       );
 

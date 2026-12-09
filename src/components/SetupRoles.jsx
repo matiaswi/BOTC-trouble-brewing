@@ -221,7 +221,13 @@ function ExtrasStep() {
   const hasBuchon = inPlay(state, "buchon");
   const redHerringCandidates = state.players.filter((p) => p.role !== "diablillo" && isGood(p));
 
-  const suggestBluffs = (key) => set(key, shuffle(notInPlay).slice(0, 3));
+  const suggestBluffs = (key) => {
+  const available = ["demonBluffs", "minionBluffs"].includes(key)
+    ? notInPlay.filter((r) => r !== "borracho")
+    : notInPlay;
+
+  set(key, shuffle(available).slice(0, 3));
+};
   const setBluff = (key, i, v) => {
     const arr = [...(state[key] ?? [])];
     arr[i] = v;
@@ -244,7 +250,7 @@ function ExtrasStep() {
           <RoleSelect
             key={i}
             label={`${title} ${i + 1}`}
-            roles={notInPlay.filter((r) => r === state[key]?.[i] || !(state[key] ?? []).includes(r))}
+            roles={notInPlay.filter((r) => (!["demonBluffs", "minionBluffs"].includes(key) || r !== "borracho") && (r === state[key]?.[i] || !(state[key] ?? []).includes(r)))}
             value={state[key]?.[i]}
             onChange={(v) => setBluff(key, i, v)}
           />
