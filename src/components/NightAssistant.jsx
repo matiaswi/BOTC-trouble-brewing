@@ -484,16 +484,9 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       );
 
     case "chef": {
-      const real = chefPairs(state);
-      const value = d.value ?? real;
       return (
         <>
           <Instruction>Despertá al Chef.</Instruction>
-          <div className="flex items-center justify-between gap-2">
-            <NumberDial value={value} onChange={(v) => patch({ value: v })} />
-            <ShowButton onShow={onShow} content={{ title: "Pares de malvados", big: String(value), lines: [] }} label="Mostrar" />
-          </div>
-          <p className="text-sm">Valor real: <b>{real}</b></p>
           <RegistrationNote state={state} />
           <ImpairedNote players={alive} />
         </>
@@ -507,11 +500,6 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const receiver = alive[0];
       const noneLib = step.id === "bibliotecario" && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver?.id) && !d.role;
       const roles = Object.keys(ROLES).filter((r) => ROLES[r].team === team);
-      const suggest = () => {
-        const s = suggestPingInfo(state, team, receiver?.id);
-        if (s.none) patch({ p1: null, p2: null, role: null, none: true });
-        else patch({ ...s, none: false });
-      };
       const label = { civil: "CIVIL", forastero: "FORASTERO", minion: "MINION" }[team];
       return (
         <>
@@ -519,9 +507,6 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
             Despertá al {ROLES[step.id].name}. Señalale 2 jugadores y mostrale la ficha de un {label}: uno de los dos lo tiene.
           </Instruction>
           {noneLib && <Alert tone="info">No hay forasteros en juego: mostrale <b>0</b>.</Alert>}
-          <Button size="sm" variant="primary" onClick={suggest}>
-            <Sparkles /> Sugerir info {receiver && isImpaired(receiver) ? "(falsa, está borracho/envenenado)" : ""}
-          </Button>
           <SlotPicker {...sp} label="Jugador A" k="p1" filter={(p) => p.id !== receiver?.id} />
           <SlotPicker {...sp} label="Jugador B" k="p2" filter={(p) => p.id !== receiver?.id} />
           <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} />
