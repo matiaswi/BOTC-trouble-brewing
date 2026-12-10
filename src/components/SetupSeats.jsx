@@ -130,6 +130,7 @@ export default function SetupSeats({ settings, setSettings }) {
           <div className="flex flex-col items-center gap-3">
             <Button
               size="lg"
+              className="w-full"
               disabled={count < MIN_PLAYERS}
               onClick={() => {
                 if (hasDuplicateNames()) {
@@ -139,9 +140,10 @@ export default function SetupSeats({ settings, setSettings }) {
 
                 setDuplicateError(false);
                 dispatch({ type: "SET", key: "phase", value: "roles" });
+                dispatch({ type: "SET", key: "setupStep", value: "bag" });
               }}
             >
-              Siguiente: roles <ArrowRight />
+              Siguiente<ArrowRight />
             </Button>
 
             {duplicateError && (

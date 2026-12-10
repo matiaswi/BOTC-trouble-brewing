@@ -306,8 +306,15 @@ function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, is
   if (showRoles) {
     if (p.poisoned) items.push(["🧪", "Envenenado"]);
     if (p.role === "borracho") items.push(["🍺", "Borracho"]);
-    if (state.redHerring === p.id) items.push(["🔮", "Falso positivo de la Adivina"]);
-  }
+
+    if (state.redHerring === p.role) {
+      items.push(["🔮", "Falso positivo de la Adivina"]);
+    }
+
+    if (state.redHerringPlayer === p.id) {
+      items.push(["🔮", "Falso positivo manual de la Adivina"]);
+    }
+  }  
 
   for (const e of extra) items.push(e);
   if (!items.length) return null;

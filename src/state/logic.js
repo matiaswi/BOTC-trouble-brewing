@@ -66,7 +66,11 @@ export function empathCount(state, id) {
 export function fortuneResult(state, ids) {
   return ids.some((id) => {
     const p = byId(state, id);
-    return p && (p.role === "diablillo" || state.redHerring === id);
+    return p && (
+      p.role === "diablillo" ||
+      state.redHerring === p.role ||
+      state.redHerringPlayer === id
+    );
   });
 }
 
@@ -80,9 +84,9 @@ export const shuffle = (arr) => {
 };
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-/** Roles buenos que no están en juego (ni como falso rol del Borracho). */
+/** Roles buenos que no están en la bolsa ni como falso rol del Borracho. */
 export function goodRolesNotInPlay(state) {
-  const used = new Set(state.players.flatMap((p) => [p.role, p.drunkAs].filter(Boolean)));
+  const used = new Set([...state.bag, state.drunkToken].filter(Boolean));
   return [...rolesOfTeam("civil"), ...rolesOfTeam("forastero")].filter((r) => !used.has(r));
 }
 

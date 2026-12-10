@@ -363,9 +363,9 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "envenenador": {
       return (
         <>
-          <Instruction>Despertá al Envenenador. Que señale a un jugador para envenenar (esta noche y mañana).</Instruction>
+          <Instruction>Despertá al Envenenador.</Instruction>
           <SlotPicker {...sp} label="Envenena a" k="target" />
-          {d.target && <Alert tone="success">🧪 {nameOf(state, d.target)} queda envenenado. El veneno anterior se quitó.</Alert>}
+          {d.target && <Alert tone="success">🧪 {nameOf(state, d.target)} queda envenenado.<br /> (El veneno anterior se quitó.)</Alert>}
           <ImpairedNote players={alive} />
         </>
       );
@@ -447,10 +447,26 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "adivina": {
       const chosen = [d.p1, d.p2].filter(Boolean);
       const real = chosen.length === 2 ? fortuneResult(state, chosen) : null;
+      const redHerringPlayers = state.players.filter(
+        (p) =>
+          (state.redHerring && p.role === state.redHerring) ||
+          p.id === state.redHerringPlayer
+      );
       return (
         <>
-          <Instruction>Despertá a la Adivina. Que señale a 2 jugadores.</Instruction>
-          {state.redHerring && <p className="text-xs text-ink-muted">🔮 Falso positivo: {nameOf(state, state.redHerring)}</p>}
+          <Instruction>Despertá a la Adivina.</Instruction>
+          {redHerringPlayers.length > 0 && (
+            <div className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
+              <div className="text-sm">
+                🔮 Falso positivo:
+                {redHerringPlayers.map((p) => (
+                  <div key={p.id}>
+                    <b>{p.name} ({roleName(p.role)})</b>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
           <RegistrationNote state={state} kinds={["recluso"]} />
           <ImpairedNote players={alive} />
         </>
@@ -479,7 +495,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "espia":
       return (
         <>
-          <Instruction>Despertá al Espía y dejalo mirar el tablero (la ronda con todos los roles y estados).</Instruction>
+          <Instruction>Despertá al Espía y mostrale el tablero.</Instruction>
         </>
       );
 
@@ -534,7 +550,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const dead = diedThisNight(state, n);
       return (
         <>
-          <Instruction>Pedí a todos que abran los ojos y anunciá quién murió.</Instruction>
+          <Instruction>¡Pedí a todos que abran los ojos!<br /> Y anunciá quién murió. 🌹</Instruction>
           {n === 1 ? (
             <Alert tone="success">1ª noche: nadie muere.</Alert>
           ) : dead.length ? (
@@ -628,7 +644,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
 
   return (
     <>
-      <Instruction>Despertá al Diablillo ({imp.name}). Que señale a quién mata esta noche.</Instruction>
+      <Instruction>Despertá al Diablillo.</Instruction>
       <SlotPicker state={state} d={d} slot={slot} setSlot={setSlot} choose={choose} label="Ataca a" k="target" />
       {monkData?.target && <p className="text-xs text-ink-muted">✝️ Monje protegió a {nameOf(state, monkData.target)}.</p>}
       {suggestion && <Alert tone={canDie ? "warning" : "info"}>{suggestion}</Alert>}

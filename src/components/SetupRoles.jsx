@@ -1,15 +1,15 @@
 import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
-import { ArrowLeft, ArrowRight, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
+import { ArrowRight, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { ROLES, distribution, rolesOfTeam } from "../data/roles.js";
-import { goodRolesNotInPlay, holdersOf, inPlay, isGood, pick, shuffle } from "../state/logic.js";
+import { goodRolesNotInPlay, isGood, pick, shuffle } from "../state/logic.js";
 import SeatCircle from "./SeatCircle.jsx";
 import { CountPill, PlayerSelect, RoleChip, RoleGrid, RoleSelect, TeamBadge } from "./ui.jsx";
 
 const STEPS = [
   { id: "bag", label: "Bolsa" },
-  { id: "assign", label: "Asignar" },
   { id: "extras", label: "Preparar" },
+  { id: "assign", label: "Asignar" },
 ];
 
 export default function SetupRoles({ settings }) {
@@ -128,12 +128,12 @@ function BagStep() {
         {state.bag.length === n && !ok && <Alert tone="warning">La bolsa no coincide con la tabla. Podés seguir igual si es a propósito.</Alert>}
 
         <Button
-          size="lg"
-          disabled={state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
-          onClick={() => dispatch({ type: "SET", key: "setupStep", value: "assign" })}
-        >
-          Siguiente: asignar <ArrowRight />
-        </Button>
+        size="lg"
+        disabled={state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
+        onClick={() => dispatch({ type: "SET", key: "setupStep", value: "extras" })}
+      >
+        Siguiente<ArrowRight />
+      </Button>
       </div>
     </div>
   );
@@ -147,6 +147,12 @@ function AssignStep({ settings }) {
   const owner = (r) => state.players.find((p) => p.role === r);
   const assigned = state.players.filter((p) => p.role).length;
   const all = assigned === state.players.length;
+  const hasFT = state.bag.includes("adivina");
+  const redHerringCandidates = state.bag.filter(
+    (r) => r !== "adivina" && isGood({ role: r })
+  );
+  const invalidRedHerring =
+    hasFT && !redHerringCandidates.includes(state.redHerring);
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
@@ -203,9 +209,27 @@ function AssignStep({ settings }) {
             <Dices /> Repartir el resto al azar
           </Button>
         </div>
-        <Button size="lg" disabled={!all} onClick={() => dispatch({ type: "SET", key: "setupStep", value: "extras" })}>
-          Siguiente: preparar <ArrowRight />
-        </Button>
+        {invalidRedHerring && (
+          <Alert tone="warning">
+            {state.redHerring
+              ? "El falso positivo seleccionado ya no es válido. Elegí otro rol:"
+              : "Todavía no elegiste el falso positivo de la Adivina:"}
+            <RoleSelect
+              label="Falso positivo"
+              roles={redHerringCandidates}
+              value={state.redHerring}
+              onChange={(v) => dispatch({ type: "SET", key: "redHerring", value: v })}
+            />
+          </Alert>
+        )}
+
+      <Button
+        size="lg"
+        disabled={!all || invalidRedHerring}
+        onClick={() => dispatch({ type: "START_GAME" })}
+      >
+        <Play /> Comenzar partida (Noche 1)
+      </Button>
       </div>
     </div>
   );
@@ -217,9 +241,11 @@ function ExtrasStep() {
   const { state, dispatch } = useStore();
   const set = (key, value) => dispatch({ type: "SET", key, value });
   const notInPlay = goodRolesNotInPlay(state);
-  const hasFT = holdersOf(state, "adivina").length > 0;
-  const hasBuchon = inPlay(state, "buchon");
-  const redHerringCandidates = state.players.filter((p) => p.role !== "diablillo" && isGood(p));
+  const hasFT = state.bag.includes("adivina");
+  const hasBuchon = state.bag.includes("buchon");
+  const redHerringCandidates = state.bag.filter(
+    (r) => r !== "adivina" && isGood({ role: r })
+  );
 
   const suggestBluffs = (key) => {
   const available = ["demonBluffs", "minionBluffs"].includes(key)
@@ -269,59 +295,50 @@ function ExtrasStep() {
           <Card tone="blue">
             <CardHeader>
               <CardTitle>🔮 Falso positivo de la Adivina</CardTitle>
-              <CardDescription>Un jugador (que no es el Demonio) que la Adivina verá como Demonio toda la partida.</CardDescription>
+              <CardDescription>
+                Un jugador del equipo del Bien, que la Adivina verá como Falso Positivo toda la partida.
+              </CardDescription>
             </CardHeader>
             <CardContent className="flex gap-2">
-              <PlayerSelect
-                state={state}
-                label="Falso positivo"
-                filter={(p) => p.role !== "diablillo"}
-                value={state.redHerring}
-                onChange={(v) => set("redHerring", v)}
-                className="flex-1"
-              />
-              <Button size="icon" variant="secondary" aria-label="Elegir al azar" onClick={() => set("redHerring", pick(redHerringCandidates)?.id ?? null)}>
+              <div className="flex-1">
+                <RoleSelect
+                  label="Falso positivo"
+                  roles={redHerringCandidates}
+                  value={state.redHerring}
+                  onChange={(v) => set("redHerring", v)}
+                />
+              </div>
+              <Button
+                size="icon"
+                variant="secondary"
+                aria-label="Elegir al azar"
+                disabled={!redHerringCandidates.length}
+                onClick={() => set("redHerring", pick(redHerringCandidates) ?? null)}
+              >
                 <Shuffle />
               </Button>
             </CardContent>
           </Card>
         )}
-        {bluffEditor("demonBluffs", "😈 Roles para el Demonio", "3 roles buenos que NO están en juego. Se muestran al Demonio la 1ª noche para que se haga pasar.", "pink")}
+        {bluffEditor("demonBluffs", "😈 Roles (bluffs) para el Demonio", "3 roles del equipo del Bien que NO están en juego. Se muestran al Demonio la 1ª noche.", "pink")}
         {hasBuchon &&
-          bluffEditor("minionBluffs", "🗣️ Roles del Buchón (para Minions)", "3 roles buenos que no están en juego, que se informan a cada Minion la 1ª noche.", "orange")}
+          bluffEditor("minionBluffs", "🗣️ Roles (bluffs) para los Minions (efecto Buchón)", "3 roles del equipo del Bien que NO están en juego. Se muestran a cada Minion la 1ª noche.", "orange")}
       </div>
 
       <div className="flex flex-col gap-4">
-        <Card>
-          <CardHeader>
-            <CardTitle>Resumen del grimorio</CardTitle>
-          </CardHeader>
-          <CardContent>
-            <ol className="flex flex-col gap-1">
-              {state.players.map((p, i) => (
-                <li key={p.id} className="flex items-center justify-between gap-2 border-b border-ink/15 py-1 text-sm">
-                  <span>
-                    <span className="font-bold text-ink-muted">{i + 1}.</span> {p.name}
-                  </span>
-                  <span className="flex items-center gap-2">
-                    <RoleChip roleId={p.role} />
-                    {p.role === "borracho" && <span className="text-xs text-ink-muted">(cree: {ROLES[p.drunkAs]?.name ?? "?"})</span>}
-                    <TeamBadge team={ROLES[p.role]?.team} />
-                  </span>
-                </li>
-              ))}
-            </ol>
-            <div className="mt-3 flex gap-3 text-sm font-semibold">
-              <span className="text-ink">Buenos: {state.players.filter(isGood).length}</span>
-              <span>Malos: {state.players.filter((p) => !isGood(p)).length}</span>
-            </div>
-          </CardContent>
-        </Card>
-        {missing.length > 0 && <Alert tone="info">Falta definir: {missing.join(", ")}. Podés empezar igual.</Alert>}
-        <Button size="lg" onClick={() => dispatch({ type: "START_GAME" })}>
-          <Play /> Comenzar partida (Noche 1)
-        </Button>
-      </div>
+      {missing.length > 0 && (
+        <Alert tone="info">
+          Falta definir: {missing.join(", ")}. Podés continuar y completarlo después.
+        </Alert>
+      )}
+
+      <Button
+        size="lg"
+        onClick={() => dispatch({ type: "SET", key: "setupStep", value: "assign" })}
+      >
+        Siguiente<ArrowRight />
+      </Button>
+    </div>
     </div>
   );
 }

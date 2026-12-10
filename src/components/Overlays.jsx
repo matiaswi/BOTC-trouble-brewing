@@ -114,14 +114,38 @@ export function PlayerDialog({ playerId, onClose }) {
         </div>
 
         <div className="flex flex-col gap-3">
-          <Toggle id="sw-alive" label="🟢 Vivo" checked={p.alive} onChange={() => dispatch({ type: "TOGGLE_ALIVE", id: p.id })} />
-          <Toggle id="sw-poison" label="🧪 Envenenado" checked={p.poisoned} onChange={() => dispatch({ type: "TOGGLE_POISON", id: p.id })} />
+          <Toggle
+            id="sw-alive"
+            label="🟢 Vivo"
+            checked={p.alive}
+            onChange={() => dispatch({ type: "TOGGLE_ALIVE", id: p.id })}
+          />
+
+          <Toggle
+            id="sw-poison"
+            label="🧪 Envenenado"
+            checked={p.poisoned}
+            onChange={() => dispatch({ type: "TOGGLE_POISON", id: p.id })}
+          />
+
           {isGood(p) && (
             <Toggle
               id="sw-rh"
               label="🔮 Falso positivo de la Adivina"
-              checked={state.redHerring === p.id}
-              onChange={(v) => dispatch({ type: "SET", key: "redHerring", value: v ? p.id : null })}
+              checked={state.redHerringPlayer === p.id || state.redHerring === p.role}
+              onChange={(v) => {
+                if (v) {
+                  dispatch({ type: "SET", key: "redHerring", value: null });
+                  dispatch({ type: "SET", key: "redHerringPlayer", value: p.id });
+                } else {
+                  if (state.redHerringPlayer === p.id) {
+                    dispatch({ type: "SET", key: "redHerringPlayer", value: null });
+                  }
+                  if (state.redHerring === p.role) {
+                    dispatch({ type: "SET", key: "redHerring", value: null });
+                  }
+                }
+              }}
             />
           )}
         </div>

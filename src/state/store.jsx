@@ -33,6 +33,7 @@ export function initialState(timerMinutes = 5) {
     drunkToken: null,
     assignIndex: 0,
     redHerring: null,
+    redHerringPlayer: null,
     demonBluffs: [],
     minionBluffs: [],
     isNight: true,
