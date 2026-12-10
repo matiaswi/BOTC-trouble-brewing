@@ -41,7 +41,7 @@ export function PlayerSelect({ state, value, onChange, label, filter = () => tru
       <option value="">{placeholder}</option>
       {state.players.filter(filter).map((p) => (
         <option key={p.id} value={p.id}>
-          {state.players.indexOf(p) + 1}. {p.name}
+          {p.name}
           {p.alive ? "" : " 💀"}
         </option>
       ))}

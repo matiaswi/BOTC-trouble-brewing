@@ -42,23 +42,33 @@ export function useNight() {
   return { n, steps, idx, step: steps[idx], data };
 }
 
+
 /** Marcas para la ronda durante la noche. */
 export function nightDecorations(state, step, data) {
   const highlight =
-  step?.id === "_minions"
-    ? [...(step.holders ?? []), ...state.players.filter((p) => p.role === "diablillo").map((p) => p.id)]
-    : step?.holders ?? [];
+    step?.id === "diablillo"
+      ? state.players.filter((p) => p.role === "diablillo" && p.alive).map((p) => p.id)
+      : step?.id === "_minions"
+        ? [
+            ...(step.holders ?? []),
+            ...state.players.filter((p) => p.role === "diablillo" && p.alive).map((p) => p.id)
+          ]
+        : step?.holders ?? [];
+
   const selected = {};
   const marks = {};
   const add = (id, mark) => id && (marks[id] ??= []).push(mark);
+
   if (step && SLOTS[step.id]) {
     for (const k of SLOTS[step.id]) {
       const id = data[step.id]?.[k];
       if (id) selected[id] = selected[id] ? `${selected[id]}${SLOT_LABEL[k]}` : SLOT_LABEL[k];
     }
   }
+
   add(data.monje?.target, ["✝️", "Protegido por el Monje esta noche"]);
   add(data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
+
   return { highlight, selected, marks };
 }
 
@@ -115,12 +125,17 @@ export default function NightAssistant({ setPicker, onShow }) {
 
   if (!step) return null;
   const holders = (step.holders ?? []).map((id) => byId(state, id)).filter(Boolean);
+  if (step.id === "diablillo") {
+    holders.splice(0, holders.length, ...state.players.filter(
+      (p) => p.role === "diablillo" && p.alive
+    ));
+  }
   if (step.id === "_minions") {
-      const demon = state.players.find((p) => p.role === "diablillo");
-      if (demon) {
-        holders.unshift(demon);
-      }
+    const demon = state.players.find((p) => p.role === "diablillo" && p.alive);
+    if (demon) {
+      holders.unshift(demon);
     }
+  }
   const isLast = idx === steps.length - 1;
 
   return (
@@ -212,7 +227,7 @@ function ImpairedNote({ players }) {
   if (!bad.length) return null;
   return (
     <Alert tone="warning" title="Habilidad sin efecto">
-      {bad.map((p) => p.name).join(", ")} {bad.length > 1 ? "están" : "está"} {bad.some((p) => p.role === "borracho") ? "borracho/envenenado" : "envenenado"}: podés darle información falsa.
+      {bad.map((p) => p.name).join(", ")} {bad.length > 1 ? "están" : "está"} {bad.some((p) => p.role === "borracho") ? "borracho/envenenado" : "envenenado"}.
     </Alert>
   );
 }
@@ -360,7 +375,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const monkIds = holders.map((p) => p.id);
       return (
         <>
-          <Instruction>Despertá al Monje. Que señale a un jugador (no a sí mismo) para protegerlo del Demonio esta noche.</Instruction>
+          <Instruction>Despertá al Monje. Que señale a un jugador (no a sí mismo) para protegerlo del Demonio.</Instruction>
           <SlotPicker {...sp} label="Protege a" k="target" filter={(p) => !monkIds.includes(p.id)} />
           <ImpairedNote players={alive} />
         </>
@@ -372,7 +387,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá a <b>{p?.name}</b> y mostrale la ficha: ahora es el <b>Diablillo</b>.
+            Despertá a <b>{p?.name}</b> y mostrale que ahora es el <b>Diablillo</b>.
           </Instruction>
           <ShowButton onShow={onShow} content={{ title: "Ahora sos", big: "😈 Diablillo", lines: [] }} />
         </>
@@ -386,7 +401,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const target = byId(state, d.target);
       return (
         <>
-          <Instruction>El Criador de Cuervos murió esta noche: despertalo. Que señale a un jugador y mostrale su rol.</Instruction>
+          <Instruction>El Criador de Cuervos murió esta noche: despertalo.</Instruction>
           <SlotPicker {...sp} label="Elige a" k="target" />
           {target && (
             <div className="flex items-center justify-between gap-2">
@@ -405,19 +420,20 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "empatica": {
       return (
         <>
-          <Instruction>Despertá a la Empática. Mostrale con los dedos cuántos de sus vecinos vivos son malvados.</Instruction>
-          {alive.map((p) => {
-            const real = empathCount(state, p.id);
-            const value = d[`v_${p.id}`] ?? real;
+          <Instruction>Despertá a la Empática.</Instruction>
+          {alive.map((p) => { 
             const nb = aliveNeighbors(state, p.id);
             return (
               <div key={p.id} className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
                 <div className="text-sm">
-                  Vecinos vivos de {p.name}: <b>{nb.map((x) => `${x.name} (${roleName(x.role)})`).join(" y ")}</b> → real: <b>{real}</b>
-                </div>
-                <div className="flex items-center justify-between gap-2">
-                  <NumberDial value={value} onChange={(v) => patch({ [`v_${p.id}`]: v })} />
-                  <ShowButton onShow={onShow} content={{ title: "Vecinos malvados", big: String(value), lines: [] }} label="Mostrar" />
+                  Vecinos vivos de {p.name}:
+                  <ul className="list-disc pl-5">
+                    {nb.map((x) => (
+                      <li key={x.id}>
+                        <b>{x.name} ({roleName(x.role)})</b>
+                      </li>
+                    ))}
+                  </ul>
                 </div>
               </div>
             );
@@ -431,25 +447,10 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "adivina": {
       const chosen = [d.p1, d.p2].filter(Boolean);
       const real = chosen.length === 2 ? fortuneResult(state, chosen) : null;
-      const value = d.override ?? real;
       return (
         <>
-          <Instruction>Despertá a la Adivina. Que señale a 2 jugadores. Asentí (SÍ) si uno es el Demonio; negá (NO) si no.</Instruction>
+          <Instruction>Despertá a la Adivina. Que señale a 2 jugadores.</Instruction>
           {state.redHerring && <p className="text-xs text-ink-muted">🔮 Falso positivo: {nameOf(state, state.redHerring)}</p>}
-          {real !== null && (
-            <div className="flex flex-wrap items-center justify-between gap-2">
-              <div className="flex gap-2">
-                <Button variant={value ? "pink" : "secondary"} onClick={() => patch({ override: true })}>
-                  SÍ
-                </Button>
-                <Button variant={!value ? "blue" : "secondary"} onClick={() => patch({ override: false })}>
-                  NO
-                </Button>
-                <span className="self-center text-sm">real: {real ? "SÍ" : "NO"}</span>
-              </div>
-              <ShowButton onShow={onShow} content={{ title: "¿Alguno es el Demonio?", big: value ? "SÍ 👍" : "NO 👎", lines: [] }} label="Mostrar" />
-            </div>
-          )}
           <RegistrationNote state={state} kinds={["recluso"]} />
           <ImpairedNote players={alive} />
         </>
@@ -478,7 +479,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "espia":
       return (
         <>
-          <Instruction>Despertá al Espía y dejalo mirar el grimorio (la ronda con todos los roles y estados) unos segundos.</Instruction>
+          <Instruction>Despertá al Espía y dejalo mirar el tablero (la ronda con todos los roles y estados).</Instruction>
         </>
       );
 
@@ -487,7 +488,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const value = d.value ?? real;
       return (
         <>
-          <Instruction>Despertá al Chef. Mostrale con los dedos cuántos pares de malvados están sentados juntos.</Instruction>
+          <Instruction>Despertá al Chef.</Instruction>
           <div className="flex items-center justify-between gap-2">
             <NumberDial value={value} onChange={(v) => patch({ value: v })} />
             <ShowButton onShow={onShow} content={{ title: "Pares de malvados", big: String(value), lines: [] }} label="Mostrar" />

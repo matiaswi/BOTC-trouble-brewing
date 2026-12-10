@@ -95,9 +95,6 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
       </Card>
       <TimerCard ticker={ticker} onEnterFullscreen={onEnterTimerFullscreen} />
 
-      <VirginCard />
-      <SlayerCard />
-
       <div className="flex gap-2">
         <Button variant="secondary" onClick={() => dispatch({ type: "RESUME_NIGHT" })} title="Volver a la noche anterior">
           <Undo2 /> Noche {state.night}
@@ -129,7 +126,7 @@ function VirginCard() {
     <Card tone="blue">
       <CardHeader className="pb-2">
         <CardTitle>🕊️ Virgen ({virgin.name})</CardTitle>
-        <CardDescription>Si la nominan por primera vez, indicá quién la nominó: si es Civil, muere ejecutado al instante.</CardDescription>
+        
       </CardHeader>
       <CardContent className="flex gap-2">
         <PlayerSelect
