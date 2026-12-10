@@ -71,7 +71,7 @@ export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placehold
 }
 
 /** Grilla de botones de rol, agrupada por equipo. */
-export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, labelFor, subFor }) {
+export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, labelFor, subFor, colorByTeam = false }) {
   return (
     <div className="flex flex-col gap-3">
       {TEAM_ORDER.map((t) => {
@@ -97,9 +97,9 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
                                   "flex min-h-12 cursor-pointer flex-col items-start justify-center border border-ink px-2 py-1.5 text-left text-sm font-semibold shadow-brutal-sm transition-[translate,box-shadow] duration-100",
                                   "hover:-translate-x-px hover:-translate-y-px hover:shadow-brutal active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
                                   "disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-0",
-                                  active ? "text-[#171717]" : "bg-paper-raised",
+                                  colorByTeam ? "text-black" : active ? "text-[#171717]" : "bg-paper-raised",
                                 )}
-                                style={active ? { backgroundColor: TEAMS[t].color } : undefined}
+                                style={active || colorByTeam ? { backgroundColor: TEAMS[t].color } : undefined}
                   >
                     <span>
                       <span aria-hidden>{ROLES[r].icon}</span> {labelFor ? labelFor(r) : ROLES[r].name}

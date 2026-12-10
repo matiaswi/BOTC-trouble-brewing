@@ -243,6 +243,7 @@ function AssignStep({ settings }) {
             )}
             <RoleGrid
               roles={state.bag}
+              colorByTeam={true}
               isActive={(r) => current?.role === r}
               isDisabled={(r) => owner(r) && owner(r).id !== current?.id}
               onPick={(r) => current && dispatch({ type: "ASSIGN", playerId: current.id, roleId: r })}
