@@ -16,6 +16,14 @@ export default function SetupRoles({ settings, onNewGame }) {
   const { state, dispatch } = useStore();
   const step = state.setupStep;
   const set = (key, value) => dispatch({ type: "SET", key, value });
+  const n = state.players.length;
+  const needsDrunkToken = state.bag.includes("borracho") &&
+    (!state.drunkToken || state.bag.includes(state.drunkToken));
+
+  const canProceedBag =
+    state.bag.length === n &&
+    state.bag.includes("diablillo") &&
+    !needsDrunkToken;
 
   const hasFT = state.bag.includes("adivina");
   const hasBuchon = state.bag.includes("buchon");
@@ -49,7 +57,11 @@ export default function SetupRoles({ settings, onNewGame }) {
     key={s.id}
     size="sm"
     variant={step === s.id ? "primary" : "secondary"}
-    disabled={step === "extras" && s.id === "assign" && !canAssign}
+    disabled={
+        (step === "bag" && s.id === "assign") ||
+        (step === "bag" && s.id === "extras" && !canProceedBag) ||
+        (step === "extras" && s.id === "assign" && !canAssign)
+      }
     onClick={() => {
       if (
         (step === "extras" || step === "assign") &&
@@ -191,7 +203,7 @@ function AssignStep({ settings }) {
     hasFT && !redHerringCandidates.includes(state.redHerring);
 
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_440px]">
+    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_500px]">
       <div className="min-w-0">
           <SeatCircle
             state={state}
@@ -234,7 +246,7 @@ function AssignStep({ settings }) {
               isActive={(r) => current?.role === r}
               isDisabled={(r) => owner(r) && owner(r).id !== current?.id}
               onPick={(r) => current && dispatch({ type: "ASSIGN", playerId: current.id, roleId: r })}
-              labelFor={(r) => (r === "borracho" && state.drunkToken ? `${ROLES[state.drunkToken].name} → Borracho` : ROLES[r].name)}
+              labelFor={(r) => (r === "borracho" && state.drunkToken ? `Borracho (${ROLES[state.drunkToken].name})` : ROLES[r].name)}
               subFor={(r) => (owner(r) ? `✓ ${owner(r).name}` : null)}
             />
           </CardContent>

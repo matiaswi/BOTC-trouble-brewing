@@ -75,7 +75,7 @@ export default function App() {
             confirm={confirm}
             setConfirm={setConfirm}
           />
-          <main className="mx-auto max-w-[1500px] px-3 pt-4 pb-10 sm:px-5">
+          <main className="mx-auto max-w-[1560px] px-3 pt-4 pb-10 sm:px-5">
             {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
             {state.phase === "roles" && (
               <SetupRoles settings={settings} onNewGame={() => setConfirm(true)} />

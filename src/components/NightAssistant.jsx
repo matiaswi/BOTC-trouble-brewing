@@ -328,7 +328,15 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           </Instruction>
           <div className="grid gap-2">
             {[0, 1, 2].map((i) => (
-              <RoleSelect key={i} label={`Rol falso ${i + 1}`} value={bluffs[i]} onChange={(v) => setB(i, v)} roles={Object.keys(ROLES).filter((r) => r !== "borracho" && ["civil", "forastero"].includes(ROLES[r].team) && !state.players.some((p) => p.role === r || p.drunkAs === r))}/>
+              <div
+                key={i}
+                className="flex items-center justify-between rounded-lg border border-border bg-surface-secondary px-3 py-2"
+              >
+                <span className="font-medium">
+                  {bluffs[i] ? <RoleChip roleId={bluffs[i]} /> : "Sin definir"}
+                </span>
+                <span className="text-sm text-ink-muted">Bluff {i + 1}</span>
+              </div>
             ))}
           </div>
           <ShowButton
