@@ -9,9 +9,11 @@ PASO 2:
 
 ULTIMO PASO:
 - Exportar estadísticas. 
+- Chequear contra nuestro Excel.
 
 
-CHEQUEAR CONTRA NUESTRO EXCEL.
-
+EXTRAS:
+- Incorporar que a la noche la música comience automáticamente.
+- Nuevas estadísticas (Starpass del Demonio, cómo muere cada jugador, muertes por nro de día y nro de noche.)
 
   
