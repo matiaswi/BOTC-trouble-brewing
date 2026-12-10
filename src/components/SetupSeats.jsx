@@ -33,7 +33,7 @@ export default function SetupSeats({ settings, setSettings }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-w-0 lg:-mt-[30px]">
+      <div className="min-w-0 lg:mt-5 lg:[&>div]:max-h-[calc(100dvh-100px)]">
         <SeatCircle
           state={state}
           showRoles={false}
