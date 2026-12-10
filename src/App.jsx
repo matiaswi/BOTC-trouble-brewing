@@ -17,6 +17,7 @@ export default function App() {
   const { state } = useStore();
   const [settings, setSettingsRaw] = useState(loadSettings);
   const [timerFullscreen, setTimerFullscreen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const setSettings = (s) => {
     setSettingsRaw(s);
     saveSettings(s);
@@ -67,10 +68,18 @@ export default function App() {
         </div>
       ) : (
         <>
-          <Header settings={settings} setSettings={setSettings} ticker={ticker} />
+          <Header
+            settings={settings}
+            setSettings={setSettings}
+            ticker={ticker}
+            confirm={confirm}
+            setConfirm={setConfirm}
+          />
           <main className="mx-auto max-w-[1500px] px-3 pt-4 pb-10 sm:px-5">
             {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
-            {state.phase === "roles" && <SetupRoles settings={settings} />}
+            {state.phase === "roles" && (
+              <SetupRoles settings={settings} onNewGame={() => setConfirm(true)} />
+            )}
             {state.phase === "game" && (
               <Game
                 settings={settings}
@@ -88,9 +97,8 @@ export default function App() {
 
 // ---------------------------------------------------------------------------
 
-function Header({ settings, setSettings, ticker }) {
+function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
   const { state, dispatch } = useStore();
-  const [confirm, setConfirm] = useState(false);
   const inGame = state.phase === "game";
 
   return (

@@ -12,26 +12,62 @@ const STEPS = [
   { id: "assign", label: "Asignar roles" },
 ];
 
-export default function SetupRoles({ settings }) {
+export default function SetupRoles({ settings, onNewGame }) {
   const { state, dispatch } = useStore();
   const step = state.setupStep;
   const set = (key, value) => dispatch({ type: "SET", key, value });
 
+  const hasFT = state.bag.includes("adivina");
+  const hasBuchon = state.bag.includes("buchon");
+
+  const missing = [];
+  if (hasFT && !state.redHerring) missing.push("el falso positivo de la Adivina");
+  if ((state.demonBluffs ?? []).filter(Boolean).length < 3) missing.push("los 3 roles para el Demonio");
+  if (hasBuchon && (state.minionBluffs ?? []).filter(Boolean).length < 3) missing.push("los 3 roles del Buchón");
+
+  const canAssign = missing.length === 0;
+
   return (
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
-        <Button size="sm" variant="secondary" onClick={() => set("phase", "seats")}>
-          1 · Ronda de jugadores
-        </Button>
-        {STEPS.map((s, i) => (
-          <Button key={s.id} size="sm" variant={step === s.id ? "primary" : "secondary"} onClick={() => set("setupStep", s.id)}>
-            {i + 2} · {s.label}
-          </Button>
-        ))}
+        <Button
+  size="sm"
+  variant="secondary"
+  onClick={() => {
+    if (step === "extras" || step === "assign") {
+      onNewGame();
+    } else {
+      set("phase", "seats");
+    }
+  }}
+>
+  1 · Ronda de jugadores
+</Button>
+
+{STEPS.map((s, i) => (
+  <Button
+    key={s.id}
+    size="sm"
+    variant={step === s.id ? "primary" : "secondary"}
+    disabled={step === "extras" && s.id === "assign" && !canAssign}
+    onClick={() => {
+      if (
+        (step === "extras" || step === "assign") &&
+        s.id === "bag"
+      ) {
+        onNewGame();
+      } else {
+        set("setupStep", s.id);
+      }
+    }}
+  >
+    {i + 2} · {s.label}
+  </Button>
+))}
       </div>
       {step === "bag" && <BagStep />}
       {step === "assign" && <AssignStep settings={settings} />}
-      {step === "extras" && <ExtrasStep />}
+      {step === "extras" && <ExtrasStep canAssign={canAssign} />}
     </div>
   );
 }
@@ -237,7 +273,7 @@ function AssignStep({ settings }) {
 
 // ---------------------------------------------------------------------------
 
-function ExtrasStep() {
+function ExtrasStep({ canAssign }) {
   const { state, dispatch } = useStore();
   const set = (key, value) => dispatch({ type: "SET", key, value });
   const notInPlay = goodRolesNotInPlay(state);
@@ -259,11 +295,6 @@ function ExtrasStep() {
     arr[i] = v;
     set(key, arr);
   };
-
-  const missing = [];
-  if (hasFT && !state.redHerring) missing.push("el falso positivo de la Adivina");
-  if ((state.demonBluffs ?? []).filter(Boolean).length < 3) missing.push("los 3 roles para el Demonio");
-  if (hasBuchon && (state.minionBluffs ?? []).filter(Boolean).length < 3) missing.push("los 3 roles del Buchón");
 
   const bluffEditor = (key, title, desc, tone) => (
     <Card tone={tone}>
@@ -329,7 +360,7 @@ function ExtrasStep() {
 
       <Button
         size="lg"
-        disabled={missing.length > 0}
+        disabled={!canAssign}
         onClick={() => dispatch({ type: "SET", key: "setupStep", value: "assign" })}
       >
         Siguiente<ArrowRight />
