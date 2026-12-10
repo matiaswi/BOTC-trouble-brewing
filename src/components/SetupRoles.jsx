@@ -7,9 +7,9 @@ import SeatCircle from "./SeatCircle.jsx";
 import { CountPill, PlayerSelect, RoleChip, RoleGrid, RoleSelect, TeamBadge } from "./ui.jsx";
 
 const STEPS = [
-  { id: "bag", label: "Bolsa" },
-  { id: "extras", label: "Preparar" },
-  { id: "assign", label: "Asignar" },
+  { id: "bag", label: "Set-up" },
+  { id: "extras", label: "Preparar roles" },
+  { id: "assign", label: "Asignar roles" },
 ];
 
 export default function SetupRoles({ settings }) {
@@ -21,7 +21,7 @@ export default function SetupRoles({ settings }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="secondary" onClick={() => set("phase", "seats")}>
-          1 · Ronda
+          1 · Ronda de jugadores
         </Button>
         {STEPS.map((s, i) => (
           <Button key={s.id} size="sm" variant={step === s.id ? "primary" : "secondary"} onClick={() => set("setupStep", s.id)}>
@@ -46,7 +46,7 @@ function BagStep() {
   const counts = { civil: 0, forastero: 0, minion: 0, demonio: 0 };
   for (const r of state.bag) counts[ROLES[r].team]++;
   const ok = Object.keys(counts).every((t) => counts[t] === dist[t]);
-  const needsDrunkToken = state.bag.includes("borracho") && !state.drunkToken;
+  const needsDrunkToken = state.bag.includes("borracho") && (!state.drunkToken || state.bag.includes(state.drunkToken));
   const civilsNotInBag = rolesOfTeam("civil").filter((r) => !state.bag.includes(r));
 
   const randomBag = () => {
