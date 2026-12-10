@@ -21,7 +21,7 @@ export default function SetupRoles({ settings }) {
     <div className="flex flex-col gap-4">
       <div className="flex flex-wrap items-center gap-2">
         <Button size="sm" variant="secondary" onClick={() => set("phase", "seats")}>
-          <ArrowLeft /> Ronda
+          1 · Ronda
         </Button>
         {STEPS.map((s, i) => (
           <Button key={s.id} size="sm" variant={step === s.id ? "primary" : "secondary"} onClick={() => set("setupStep", s.id)}>
