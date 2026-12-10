@@ -324,7 +324,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá al Demonio. Mostrale 3 roles buenos que no están en juego.
+            Despertá al Demonio. Mostrale 3 roles del Bien que no están en juego.
           </Instruction>
           <div className="grid gap-2">
             {[0, 1, 2].map((i) => (
@@ -333,7 +333,13 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           </div>
           <ShowButton
             onShow={onShow}
-            content={{ title: "Tus Minions", big: minions.map((p) => p.name).join(" · ") || "—", lines: ["No están en juego:", ...bluffs.filter(Boolean).map(roleName)] }}
+            content={{
+              title: "Roles que NO están en juego",
+              big: bluffs.length
+                ? bluffs.map(roleName).join(" · ")
+                : "No se definieron los 3 bluffs",
+              lines: [],
+            }}
           />
         </>
       );
@@ -346,12 +352,12 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá a cada Minion por separado y mostrále 3 roles buenos que no están en juego.
+            Despertá a cada Minion por separado y mostrále 3 roles del Bien que no están en juego.
           </Instruction>
           <ShowButton
             onShow={onShow}
             content={{
-              title: "Roles que no están en juego",
+              title: "Roles que NO están en juego",
               big: bluffs.length ? bluffs.map(roleName).join(" · ") : "No se definieron los 3 bluffs",
               lines: [],
             }}

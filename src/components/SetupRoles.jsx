@@ -326,14 +326,10 @@ function ExtrasStep() {
       </div>
 
       <div className="flex flex-col gap-4">
-      {missing.length > 0 && (
-        <Alert tone="info">
-          Falta definir: {missing.join(", ")}. Podés continuar y completarlo después.
-        </Alert>
-      )}
 
       <Button
         size="lg"
+        disabled={missing.length > 0}
         onClick={() => dispatch({ type: "SET", key: "setupStep", value: "assign" })}
       >
         Siguiente<ArrowRight />
