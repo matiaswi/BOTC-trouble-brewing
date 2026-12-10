@@ -75,7 +75,7 @@ export default function App() {
             confirm={confirm}
             setConfirm={setConfirm}
           />
-          <main className="mx-auto max-w-[1600px] px-3 pt-4 pb-10 sm:px-5">
+          <main className="mx-auto max-w-[1600px] px-3 pt-4 pb-0 sm:px-5">
             {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
             {state.phase === "roles" && (
               <SetupRoles settings={settings} onNewGame={() => setConfirm(true)} />
@@ -229,7 +229,7 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
       )}
 
       <div className="grid gap-6 lg:translate-x-5 lg:grid-cols-[minmax(0,1fr)_420px]">
-        <div className="min-w-0 lg:-translate-y-5">
+        <div className="min-w-0 lg:-mt-5">
           <SeatCircle
             state={state}
             draggable={false}
