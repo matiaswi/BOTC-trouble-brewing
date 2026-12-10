@@ -204,7 +204,7 @@ function AssignStep({ settings }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_500px]">
-      <div className="min-w-0">
+      <div className="min-w-0 lg:mt-0 lg:[&>div]:max-h-[calc(100dvh-100px)]">
           <SeatCircle
             state={state}
             colorByTeam
@@ -226,7 +226,7 @@ function AssignStep({ settings }) {
               Asiento {state.assignIndex + 1}: {current?.name}
             </CardTitle>
             <CardDescription>
-              ¿Qué carta sacó? Al elegirla se pasa al siguiente jugador de la ronda. Tocá un asiento para corregirlo.
+              Al asignar un rol, se pasa al siguiente jugador de la ronda.
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
