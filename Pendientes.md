@@ -9,7 +9,6 @@ PASO 2:
 - Chequear que el envenenado deje de estarlo si muere el Envenenador (o ya no está en juego).
 - En la fase "3.Preparacion" que se pueda elegir los bluffs de cada Minion, con opciones del tipo "todo al azar", "todos igual que el Demonio", etc.
 - Agregar el Colocar ROsa al final de la noche.
-- Cambiar los botones de la tabla que aparece cuando la partida está comenzada, para que coincidan en tamaño con todo el ancho de la tabla. 
 
 ULTIMO PASO:
 - Exportar estadísticas. 

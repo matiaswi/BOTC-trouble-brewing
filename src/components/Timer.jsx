@@ -61,7 +61,7 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
         )}>
           {finished ? "¡TIEMPO!" : fmt(remaining)}
         </div>
-        <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
+        <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished && !fullscreen ? "paper" : finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
 
 
 
