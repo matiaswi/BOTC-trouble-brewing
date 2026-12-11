@@ -491,7 +491,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const ex = byId(state, state.lastExecution?.id);
       return (
         <>
-          <Instruction>Despertá al Sepulturero. Mostrale la ficha del rol del jugador ejecutado hoy.</Instruction>
+          <Instruction>Despertá al Sepulturero. Mostrale la carta del rol del jugador ejecutado hoy.</Instruction>
           {ex && (
             <div className="flex items-center justify-between gap-2">
               <span>

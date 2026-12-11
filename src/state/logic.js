@@ -122,13 +122,13 @@ const FIRST_NIGHT = [
   "_demon",
   "_minion_bluffs",
   "envenenador",
+  "espia",
   "lavandera",
   "bibliotecario",
   "investigador",
   "chef",
   "empatica",
   "adivina",
-  "espia",
   "_dawn",
 ];
 
@@ -136,13 +136,13 @@ const OTHER_NIGHTS = [
   "_dusk",
   "envenenador",
   "monje",
+  "espia",
   "_newdemon",
   "diablillo",
   "criador",
+  "sepulturero",
   "empatica",
   "adivina",
-  "sepulturero",
-  "espia",
   "_dawn",
 ];
 
