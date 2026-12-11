@@ -201,8 +201,6 @@ const extremeIndices = new Set(
         const isExtreme = extremeIndices.has(i);
         const isTop = topIndices.has(i);
         const isSide = i === leftIndex || i === rightIndex;
-        if (isExtreme) console.log("EXTREMO:", p.name, i, centerOf(i));
-        if (isTop) console.log("TOP:", p.name, i, centerOf(i));
         const sel = selected[p.id];
         const hl = highlight.includes(p.id);
         return (

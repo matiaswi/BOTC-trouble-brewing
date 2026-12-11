@@ -666,7 +666,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       {target && target.id === imp.id && !imp.poisoned ? (
         <div className="flex flex-col gap-2 border border-ink bg-pink-soft p-3">
           <span className="text-sm font-bold">¿Qué Minion se convierte en Diablillo?</span>
-          <PlayerSelect state={state} label="Nuevo Diablillo" value={newDemon ?? sortedMinions[0]?.id} onChange={setNewDemon} filter={(p) => minions.includes(p)} />
+          <PlayerSelect state={state} label="Nuevo Diablillo" value={newDemon ?? sortedMinions[0]?.id} onChange={setNewDemon} filter={(p) => minions.includes(p)} showRole />
           <Button
             variant="pink"
             disabled={!minions.length}
