@@ -62,13 +62,17 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
           {finished ? "¡TIEMPO!" : fmt(remaining)}
         </div>
         <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
-        <div className="flex flex-wrap gap-2">
+
+
+
+        <div className="flex w-full gap-2">
           {running ? (
-            <Button onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
+            <Button className="flex-[1.9] min-w-0" onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
               <Pause /> Pausar
             </Button>
           ) : (
             <Button
+              className="flex-[1.9] min-w-0"
               onClick={() => {
                 unlockAudio();
                 if (finished) dispatch({ type: "TIMER_RESET" });
@@ -79,13 +83,15 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
               <Play /> {remaining < total && remaining > 0 ? "Seguir" : "Iniciar"}
             </Button>
           )}
-          <Button variant="secondary" className="px-2.5" onClick={() => dispatch({ type: "TIMER_RESET" })}>
+          <Button variant="secondary" className="flex-[1] min-w-0" onClick={() => dispatch({ type: "TIMER_RESET" })}>
             <RotateCcw /> Reiniciar
           </Button>
-          <Button variant="secondary" className="px-3" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
+          <Button variant="secondary" className="flex-[0.6] min-w-0" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
             +30 s
           </Button>
         </div>
+
+
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {
