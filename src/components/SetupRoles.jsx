@@ -226,7 +226,9 @@ function AssignStep({ settings }) {
               Asiento {state.assignIndex + 1}: {current?.name}
             </CardTitle>
             <CardDescription>
-              Al asignar un rol, se pasa al siguiente jugador de la ronda.
+              {all
+                ? "¡Roles asignados! Si es necesario, tocá un asiento para modificarlo."
+                : "Al asignar un rol, se pasa al siguiente jugador de la ronda."}
             </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
