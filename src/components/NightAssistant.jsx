@@ -242,10 +242,32 @@ function ImpairedNote({ players }) {
 
 function RegistrationNote({ state, kinds = ["recluso", "espia"] }) {
   const notes = [];
-  if (kinds.includes("recluso") && inPlay(state, "recluso")) notes.push("el Recluso puede registrarse como Minion/Demonio");
-  if (kinds.includes("espia") && inPlay(state, "espia")) notes.push("el Espía puede registrarse como Civil/Forastero");
+    if (kinds.includes("recluso") && inPlay(state, "recluso")) {
+    notes.push(
+      <>
+        el <strong>Recluso</strong> puede registrarse como Minion/Demonio
+      </>
+    );
+  }
+  if (kinds.includes("espia") && inPlay(state, "espia")) {
+    notes.push(
+      <>
+        el <strong>Espía</strong> puede registrarse como Civil/Forastero
+      </>
+    );
+  }
   if (!notes.length) return null;
-  return <p className="text-xs text-ink-muted">ℹ️ Recordá: {notes.join("; ")}.</p>;
+  return (
+      <p className="text-xs text-ink-muted">
+        ℹ️ Recordá:{" "}
+        {notes.map((note, index) => (
+          <span key={index}>
+            {note}
+            {index < notes.length - 1 ? "; " : "."}
+          </span>
+        ))}
+      </p>
+    );
 }
 
 function Instruction({ children }) {
