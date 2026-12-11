@@ -262,7 +262,7 @@ const extremeIndices = new Set(
               className={cn(
                 "w-full truncate font-bold leading-tight",
                 !p.alive && "line-through",
-                colorByTeam && role?.team === "forastero" && "text-black"
+                colorByTeam && role?.team === "forastero" && (p.alive ? "text-black" : "text-white")
               )}
               style={{ fontSize: Math.max(11, token * 0.15) }}
             >
@@ -272,7 +272,7 @@ const extremeIndices = new Set(
               <span
                 className={cn(
                   "w-full truncate leading-tight",
-                  colorByTeam && role.team === "forastero" ? "text-black" : "text-white"
+                  colorByTeam && role.team === "forastero" ? (p.alive ? "text-black" : "text-white") : "text-white"
                 )}
                 style={{ fontSize: Math.max(9, token * 0.11) }}
               >
