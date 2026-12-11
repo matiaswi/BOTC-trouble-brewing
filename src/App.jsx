@@ -40,20 +40,20 @@ export default function App() {
             </h2>
 
             <div className="grid grid-cols-2 gap-3 text-center">
-              <div className="border border-ink bg-paper-raised px-3 py-3 shadow-brutal-sm">
+              <div className="border border-ink bg-[#39205F] text-white px-3 py-3 shadow-brutal-sm">
                 <div className="text-3xl font-black">
                   {alivePlayers(state).length}/{state.players.length}
                 </div>
-                <div className="text-sm font-semibold uppercase text-ink-muted">
+                <div className="text-sm font-semibold uppercase text-white/80">
                   Vivos
                 </div>
               </div>
 
-              <div className="border border-ink bg-paper-raised px-3 py-3 shadow-brutal-sm">
+              <div className="border border-ink bg-[#39205F] text-white px-3 py-3 shadow-brutal-sm">
                 <div className="text-3xl font-black">
                   {votesNeeded(state)}
                 </div>
-                <div className="text-sm font-semibold uppercase text-ink-muted">
+                <div className="text-sm font-semibold uppercase text-white/80">
                   Votos para ejecutar
                 </div>
               </div>

@@ -39,7 +39,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
 
   return (
     <div className="flex flex-col gap-4">
-      <div className="grid grid-cols-3 gap-2 text-center">
+      <div className="grid grid-cols-2 gap-2 w-full text-center">
         <Stat label="Vivos" value={`${alive.length}/${state.players.length}`} />
         <Stat label="Votos para ejecutar" value={need} />
       </div>
@@ -109,9 +109,9 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
 
 function Stat({ label, value }) {
   return (
-    <div className="flex flex-col items-center justify-center text-center border border-ink bg-paper-raised px-1 py-2 shadow-brutal-sm">
+    <div className="flex flex-col items-center justify-center text-center border border-ink bg-[#39205F] text-white px-1 py-2 shadow-brutal-sm">
       <div className="text-3xl font-black">{value}</div>
-      <div className="text-sm leading-tight font-semibold text-ink-muted uppercase">{label}</div>
+      <div className="text-sm leading-tight font-semibold text-white/80 uppercase">{label}</div>
     </div>
   );
 }
