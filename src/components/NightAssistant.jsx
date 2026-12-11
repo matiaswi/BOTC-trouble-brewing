@@ -621,7 +621,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       suggestion = "Es el Soldado: no muere.";
       canDie = false;
     } else if (target.role === "alcalde" && !target.poisoned) {
-      suggestion = "Es el Alcalde: podés redirigir el ataque a otro jugador.";
+      suggestion = "Es el Alcalde: podrías redirigir el ataque a otro jugador.";
     } else {
       suggestion = `${target.name} muere.`;
     }
@@ -636,7 +636,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     const newImp = d.newDemon ? byId(state, d.newDemon) : null;
     return (
       <>
-        <Alert tone={d.victim ? "danger" : "success"} title="Ataque resuelto">
+        <Alert tone="warning" title="Ataque resuelto">
           {d.text}
         </Alert>
         <Button
