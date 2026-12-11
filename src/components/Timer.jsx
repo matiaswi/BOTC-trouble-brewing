@@ -45,7 +45,7 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
 
   return (
     <Card
-        tone={finished ? "pink" : running ? "lime" : "paper"}
+        tone={finished && fullscreen ? "pink" : running ? "lime" : "paper"}
         className={fullscreen ? "w-full max-w-3xl" : ""}
       >
       <CardHeader className="pb-2">
@@ -57,7 +57,7 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
         <div className={cn(
           "border border-ink bg-paper-raised py-4 text-center font-mono font-black tabular-nums",
           fullscreen ? "text-8xl sm:text-9xl" : "text-5xl",
-          finished && "timer-flash"
+          finished && fullscreen && "timer-flash"
         )}>
           {finished ? "¡TIEMPO!" : fmt(remaining)}
         </div>
