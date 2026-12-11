@@ -631,14 +631,6 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
         <Alert tone={d.victim ? "danger" : "success"} title="Ataque resuelto">
           {d.text}
         </Alert>
-        {newImp && (
-          <>
-            <Instruction>
-              Despertá a <b>{newImp.name}</b> y mostrale que ahora es el Diablillo.
-            </Instruction>
-            <ShowButton onShow={onShow} content={{ title: "Ahora sos", big: "😈 Diablillo", lines: [] }} />
-          </>
-        )}
         <Button
           size="sm"
           variant="secondary"
