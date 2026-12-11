@@ -264,6 +264,7 @@ function reducer(state, action) {
     case "NIGHT_GOTO":
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = action.step;
+      s.nights[s.night].stepId = action.stepId ?? null;
       return s;
     case "NIGHT_DATA": {
       s.nights[s.night] ??= { step: 0, data: {} };

@@ -37,10 +37,18 @@ export function useNight() {
   const { state } = useStore();
   const n = state.night;
   const steps = useMemo(() => nightSteps(state, n), [state, n]);
-  const idx = Math.min(state.nights[n]?.step ?? 0, Math.max(steps.length - 1, 0));
-  const data = state.nights[n]?.data ?? {};
+  const savedNight = state.nights[n];
+  const savedStepIndex = savedNight?.stepId
+    ? steps.findIndex((s) => s.id === savedNight.stepId)
+    : -1;
+
+  const idx = savedStepIndex >= 0
+    ? savedStepIndex
+    : Math.min(savedNight?.step ?? 0, Math.max(steps.length - 1, 0));
+
+  const data = savedNight?.data ?? {};
   return { n, steps, idx, step: steps[idx], data };
-}
+  }
 
 
 /** Marcas para la ronda durante la noche. */
@@ -108,7 +116,7 @@ export default function NightAssistant({ setPicker, onShow }) {
     let j = idx + dir;
     while (j > 0 && j < steps.length - 1 && !steps[j].active) j += dir;
     j = Math.max(0, Math.min(steps.length - 1, j));
-    dispatch({ type: "NIGHT_GOTO", step: j });
+    dispatch({ type: "NIGHT_GOTO", step: j, stepId: steps[j].id });
   };
 
   // Atajos de teclado: ← →
@@ -147,7 +155,7 @@ export default function NightAssistant({ setPicker, onShow }) {
             key={s.id}
             role="listitem"
             type="button"
-            onClick={() => dispatch({ type: "NIGHT_GOTO", step: i })}
+            onClick={() => dispatch({ type: "NIGHT_GOTO", step: i, stepId: s.id })}
             title={s.skipReason ?? s.title}
             className={cn(
               "flex cursor-pointer items-center gap-1 border border-ink px-1.5 py-0.5 text-xs font-semibold",
