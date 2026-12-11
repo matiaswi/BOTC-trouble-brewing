@@ -219,7 +219,7 @@ function AssignStep({ settings }) {
         </SeatCircle>
       </div>
 
-      <div className="flex flex-col gap-4">
+      <div className="flex flex-col gap-4 lg:-mt-5">
         <Card tone="lime">
           <CardHeader>
             <CardTitle as="h2">
