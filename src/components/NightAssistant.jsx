@@ -602,7 +602,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       suggestion = "El Diablillo está envenenado: nadie muere.";
       canDie = false;
     } else if (target.id === imp.id) {
-      suggestion = "Se eligió a sí mismo: muere y un Minion vivo se convierte en Diablillo.";
+      suggestion = null;
     } else if (!target.alive) {
       suggestion = "Ese jugador ya está muerto.";
       canDie = false;
@@ -673,7 +673,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
             onClick={() => {
               const nd = newDemon ?? sortedMinions[0]?.id;
               dispatch({ type: "STARPASS", impId: imp.id, newId: nd });
-              patch({ resolved: true, victim: imp.id, newDemon: nd, text: `${imp.name} se mató. ${nameOf(state, nd)} es el nuevo Diablillo.` });
+              patch({ resolved: true, victim: imp.id, newDemon: nd, text: `${imp.name} se suicidó. ${nameOf(state, nd)} es el nuevo Diablillo.` });
             }}
           >
             Confirmar pase del Diablillo

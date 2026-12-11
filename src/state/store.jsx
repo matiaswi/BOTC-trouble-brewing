@@ -43,6 +43,7 @@ export function initialState(timerMinutes = 5) {
     lastExecution: null,
     pendingNewDemon: null,
     poisonTarget: null,
+    poisonerId: null,
     virginUsed: false,
     slayerUsed: false,
     winner: null,
@@ -86,12 +87,7 @@ function kill(s, id, cause = "manual") {
 
   if (cause === "ejecucion" || cause === "virgen") s.lastExecution = { id, day: s.day };
 
-  if (p.role === "envenenador" && s.poisonTarget) {
-    const t = byId(s, s.poisonTarget);
-    if (t) t.poisoned = false;
-    s.poisonTarget = null;
-    log(s, "🧪 El Envenenador murió: se termina el veneno.");
-  }
+  clearRoleEffects(s, p);
 
   if (p.role === "diablillo" && cause !== "starpass") {
     const sw = s.players.find((x) => x.alive && x.role === "mujer");
@@ -124,6 +120,35 @@ function kill(s, id, cause = "manual") {
   }
 
 }
+
+
+function clearRoleEffects(s, p) {
+  if (!p) return;
+
+  const clearEffects = {
+    envenenador: () => {
+      if (s.poisonerId !== p.id) return;
+
+      const t = byId(s, s.poisonTarget);
+      if (t) t.poisoned = false;
+
+      s.poisonTarget = null;
+      s.poisonerId = null;
+      log(s, "🧪 El Envenenador dejó de tener su efecto: se termina el veneno.");
+    },
+
+    monje: () => {
+      const monkData = s.nights?.[s.night]?.data?.monje;
+      if (!monkData?.target) return;
+
+      monkData.target = null;
+      log(s, "✝️ El Monje dejó de tener su efecto: se termina la protección.");
+    },
+  };
+
+  clearEffects[p.role]?.();
+}
+
 
 // ---------------------------------------------------------------------------
 // Reducer
@@ -246,12 +271,20 @@ function reducer(state, action) {
       d[action.stepId] = { ...(d[action.stepId] ?? {}), ...action.patch };
       return s;
     }
+
     case "POISON": {
       if (s.poisonTarget && s.poisonTarget !== action.targetId) {
         const prev = byId(s, s.poisonTarget);
         if (prev) prev.poisoned = false;
       }
+
+      const poisoner = s.players.find(
+        (p) => p.alive && p.role === "envenenador"
+      );
+
       s.poisonTarget = action.targetId ?? null;
+      s.poisonerId = poisoner?.id ?? null;
+
       const t = byId(s, action.targetId);
       if (t) {
         t.poisoned = true;
@@ -259,19 +292,24 @@ function reducer(state, action) {
       }
       return s;
     }
+
     case "KILL":
       kill(s, action.id, action.cause);
       return s;
+
     case "STARPASS": {
       kill(s, action.impId, "starpass");
       const np = byId(s, action.newId);
+
       if (np) {
+        clearRoleEffects(s, np);
         np.formerRole = np.role;
         np.role = "diablillo";
         log(s, `😈 ${np.name} (${ROLES[np.formerRole]?.name}) es el nuevo Diablillo.`);
       }
       return s;
     }
+
     case "START_DAY": {
       s.isNight = false;
       s.day = s.night;
@@ -396,12 +434,19 @@ function reducer(state, action) {
       p.notes = action.notes;
       return s;
     }
+
     case "CHANGE_ROLE": {
       const p = byId(s, action.id);
+
+      if (p.role !== action.roleId) {
+        clearRoleEffects(s, p);
+      }
+
       p.role = action.roleId;
       p.drunkAs = action.roleId === "borracho" ? action.drunkAs ?? p.drunkAs : null;
       return s;
     }
+
     case "SET_DRUNK_AS": {
       const p = byId(s, action.id);
       p.drunkAs = action.roleId;
