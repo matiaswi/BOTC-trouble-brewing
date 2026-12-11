@@ -258,16 +258,14 @@ function RegistrationNote({ state, kinds = ["recluso", "espia"] }) {
   }
   if (!notes.length) return null;
   return (
-      <p className="text-xs text-ink-muted">
-        ℹ️ Recordá:{" "}
-        {notes.map((note, index) => (
-          <span key={index}>
-            {note}
-            {index < notes.length - 1 ? "; " : "."}
-          </span>
-        ))}
-      </p>
-    );
+    <div className="text-xs text-ink-muted">
+      {notes.map((note, index) => (
+        <p key={index}>
+          ℹ️ Recordá: {note}.
+        </p>
+      ))}
+    </div>
+  );
 }
 
 function Instruction({ children }) {
