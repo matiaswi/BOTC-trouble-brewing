@@ -63,7 +63,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
             </Button>
           ) : (
             <>
-              <p className="text-sm font-semibold">Tocá en la ronda o acá a quién ejecutan:</p>
+              <p className="text-sm font-semibold">Tocá en la ronda (o acá) a quién ejecutar:</p>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
                 {state.players.map((p, i) =>
                   p.alive ? (
@@ -76,7 +76,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
                         exec.target === p.id ? "bg-pink text-on-bright" : "bg-paper-raised",
                       )}
                     >
-                      <span className="text-ink-muted">{i + 1}.</span> {p.name}
+                     {p.name}
                     </button>
                   ) : null,
                 )}
