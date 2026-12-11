@@ -228,13 +228,13 @@ export function nightSteps(state, n) {
     if (id === "criador") {
       const died = holders.some((p) => !p.alive && p.death?.when === "noche" && p.death?.n === n);
       active = died;
-      skipReason = died ? null : "Solo se despierta si murió esta noche";
+      skipReason = died ? null : "Solo se despierta si murió esta noche.";
     }
     if (id === "sepulturero" && active) {
       const ex = state.lastExecution;
       if (!ex || ex.day !== n - 1) {
         active = false;
-        skipReason = "Hoy no hubo ejecución";
+        skipReason = "Hoy no hubo ejecución.";
       }
     }
     if (id === "diablillo" && evil.length === 0) active = false;

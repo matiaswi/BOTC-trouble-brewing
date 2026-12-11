@@ -183,7 +183,7 @@ export default function NightAssistant({ setPicker, onShow }) {
         <CardContent className="flex flex-col gap-3">
           {!step.active ? (
             <Alert tone="info" title="No se despierta">
-              {step.skipReason ?? "Este paso no aplica esta noche."} Fingí que lo despertás si querés disimular.
+              {step.skipReason ?? "Este paso no aplica esta noche."}
             </Alert>
           ) : (
             <StepBody step={step} d={d} patch={patch} slot={slot} setSlot={setSlot} choose={choose} onShow={onShow} holders={holders} n={n} />
