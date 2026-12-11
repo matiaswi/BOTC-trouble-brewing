@@ -5,7 +5,6 @@
 
 PASO 2:
 - Definir todos lo que el Moderador debe elegir (chef, lavandera, investigador, etc) antes de empezar la partida.
-- Chequear que el envenenado deje de estarlo si muere el Envenenador (o ya no está en juego).
 - En la fase "3.Preparacion" que se pueda elegir los bluffs de cada Minion, con opciones del tipo "todo al azar", "todos igual que el Demonio", etc.
 - Agregar el Colocar ROsa al final de la noche.
 - Color rosa para todos los botones que implican una decision.

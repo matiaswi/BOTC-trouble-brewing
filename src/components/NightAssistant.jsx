@@ -621,7 +621,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       suggestion = "Es el Soldado: no muere.";
       canDie = false;
     } else if (target.role === "alcalde" && !target.poisoned) {
-      suggestion = "Es el Alcalde: podés redirigir el ataque a otro jugador (él no se entera).";
+      suggestion = "Es el Alcalde: podés redirigir el ataque a otro jugador.";
     } else {
       suggestion = `${target.name} muere.`;
     }
@@ -688,7 +688,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
                 💀 Muere {target.name}
               </Button>
             )}
-            <Button variant={!canDie ? "primary" : "secondary"} onClick={() => resolve(null, "Nadie muere esta noche.")}>
+            <Button variant={!canDie ? "pink" : "secondary"} onClick={() => resolve(null, "Nadie muere esta noche.")}>
               Nadie muere
             </Button>
           </div>
