@@ -5,7 +5,7 @@ import { useStore } from "../state/store.jsx";
 import { playAlarm, unlockAudio } from "../lib/sound.js";
 
 export const fmt = (ms) => {
-  const s = Math.max(0, Math.ceil(ms / 1000));
+  const s = Math.max(0, Math.floor(ms / 1000));
   return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
@@ -32,9 +32,9 @@ export function useTimerTicker() {
   return { remaining: remainingOf(t, now), running: !!t.endsAt, finished: !!t.firedAt && !t.endsAt };
 }
 
-const PRESETS = [1, 2, 3, 5, 8, 10];
+const PRESETS = [3, 4, 5, 6, 8];
 
-export default function TimerCard({ ticker }) {
+export default function TimerCard({ ticker, fullscreen = false, onEnterFullscreen, onShowBoard }) {
   const { state, dispatch } = useStore();
   const t = state.timer;
   const [mins, setMins] = useState(String(t.minutes));
@@ -44,43 +44,54 @@ export default function TimerCard({ ticker }) {
   useEffect(() => setMins(String(t.minutes)), [t.minutes]);
 
   return (
-    <Card tone={finished ? "pink" : running ? "lime" : "paper"}>
+    <Card
+        tone={finished && fullscreen ? "pink" : running ? "lime" : "paper"}
+        className={fullscreen ? "w-full max-w-3xl" : ""}
+      >
       <CardHeader className="pb-2">
-        <CardTitle className="flex items-center gap-2">
+        <CardTitle className={`flex items-center gap-2 ${fullscreen ? "justify-center text-2xl" : ""}`}>
           <TimerIcon className="size-5" /> Timer del día
         </CardTitle>
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
-        <div className={cn("border border-ink bg-paper-raised py-1 text-center font-mono text-5xl font-black tabular-nums", finished && "timer-flash")}>
+        <div className={cn(
+          "border border-ink bg-paper-raised py-4 text-center font-mono font-black tabular-nums",
+          fullscreen ? "text-8xl sm:text-9xl" : "text-5xl",
+          finished && fullscreen && "timer-flash"
+        )}>
           {finished ? "¡TIEMPO!" : fmt(remaining)}
         </div>
-        <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
-        <div className="flex flex-wrap gap-2">
+        <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished && !fullscreen ? "paper" : finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
+
+
+
+        <div className="flex w-full gap-2">
           {running ? (
-            <Button onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
+            <Button className="flex-[1.9] min-w-0" onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
               <Pause /> Pausar
             </Button>
           ) : (
             <Button
+              className="flex-[1.9] min-w-0"
               onClick={() => {
                 unlockAudio();
                 if (finished) dispatch({ type: "TIMER_RESET" });
                 dispatch({ type: "TIMER_START" });
+                onEnterFullscreen?.();
               }}
             >
               <Play /> {remaining < total && remaining > 0 ? "Seguir" : "Iniciar"}
             </Button>
           )}
-          <Button variant="secondary" onClick={() => dispatch({ type: "TIMER_RESET" })}>
+          <Button variant="secondary" className="flex-[1] min-w-0" onClick={() => dispatch({ type: "TIMER_RESET" })}>
             <RotateCcw /> Reiniciar
           </Button>
-          <Button variant="secondary" onClick={() => dispatch({ type: "TIMER_ADD", ms: 60000 })}>
-            +1 min
-          </Button>
-          <Button variant="secondary" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
+          <Button variant="secondary" className="flex-[0.6] min-w-0" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
             +30 s
           </Button>
         </div>
+
+
         <form
           className="flex items-center gap-2"
           onSubmit={(e) => {
@@ -106,6 +117,19 @@ export default function TimerCard({ ticker }) {
             🔔
           </Button>
         </div>
+        {fullscreen && (
+          <Button
+            type="button"
+            variant="secondary"
+            className="mt-12 mx-auto w-fit px-8 bg-violet-600 text-lg font-black text-white hover:bg-violet-700"
+            onClick={() => {
+              console.log("MOSTRAR TABLERO: clic detectado");
+              onShowBoard?.();
+            }}
+          >
+            MOSTRAR TABLERO
+          </Button>
+        )}
       </CardContent>
     </Card>
   );

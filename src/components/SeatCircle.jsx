@@ -69,6 +69,30 @@ export default function SeatCircle({
   };
 };
 
+const leftIndex = players.reduce(
+  (bestIndex, _, i) =>
+    centerOf(i).x < centerOf(bestIndex).x ? i : bestIndex,
+  0
+);
+
+const rightIndex = players.reduce(
+  (bestIndex, _, i) =>
+    centerOf(i).x > centerOf(bestIndex).x ? i : bestIndex,
+  0
+);
+
+const topIndices = new Set(
+  [...players.keys()]
+    .sort((a, b) => centerOf(a).y - centerOf(b).y)
+    .slice(0, n % 2 === 0 ? 2 : 1)
+);
+
+const extremeIndices = new Set(
+  [...topIndices]
+    .flatMap(i => [i - 1, i + 1])
+    .filter(i => i >= 0 && i < n && !topIndices.has(i))
+);
+
 
   const local = (e) => {
     const r = box.current.getBoundingClientRect();
@@ -143,7 +167,7 @@ export default function SeatCircle({
 
       {/* moderador */}
       <div
-        className="absolute flex items-center justify-center border border-ink bg-green-500 px-7 py-3 text-lg font-bold text-black shadow-brutal-sm"
+        className="absolute flex items-center justify-center border border-ink bg-green-400 px-7 py-3 text-lg font-bold text-black shadow-brutal-sm"
         style={{
                 left: centerX,
                 top: centerY + radiusY + 28,
@@ -174,6 +198,9 @@ export default function SeatCircle({
         const good = isGood(p);
         const evil = isEvil(p);
         const isOver = drag?.over === p.id;
+        const isExtreme = extremeIndices.has(i);
+        const isTop = topIndices.has(i);
+        const isSide = i === leftIndex || i === rightIndex;
         const sel = selected[p.id];
         const hl = highlight.includes(p.id);
         return (
@@ -197,8 +224,8 @@ export default function SeatCircle({
               !p.alive && "bg-paper-sunken! opacity-70",
               dragging && "z-50 scale-110 shadow-brutal-lg",
               isOver && "ring-4 ring-lime",
-              hl && "ring-4 ring-orange",
-              sel && "ring-4 ring-lime",
+              hl && "ring-8 ring-lime",
+              sel && "ring-2 ring-lime"
             )}
             style={{
               left: c.x - (token * 1.5) / 2,
@@ -214,12 +241,9 @@ export default function SeatCircle({
                   : undefined,
             }}
           >
-            <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border border-ink bg-paper-raised text-[11px] font-bold">
-              {i + 1}
-            </span>
-            {sel && (
-              <span className="absolute -top-2.5 -right-2.5 border border-ink bg-lime px-1 text-[11px] font-bold text-on-bright">
-                {sel}
+            {state.phase !== "game" && (
+              <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border border-ink bg-paper-raised text-[11px] font-bold">
+                {i + 1}
               </span>
             )}
             {showRoles && role && (
@@ -236,7 +260,7 @@ export default function SeatCircle({
               className={cn(
                 "w-full truncate font-bold leading-tight",
                 !p.alive && "line-through",
-                colorByTeam && role?.team === "forastero" && "text-black"
+                colorByTeam && role?.team === "forastero" && (p.alive ? "text-black" : "text-white")
               )}
               style={{ fontSize: Math.max(11, token * 0.15) }}
             >
@@ -246,7 +270,7 @@ export default function SeatCircle({
               <span
                 className={cn(
                   "w-full truncate leading-tight",
-                  colorByTeam && role.team === "forastero" ? "text-black" : "text-white"
+                  colorByTeam && role.team === "forastero" ? (p.alive ? "text-black" : "text-white") : "text-white"
                 )}
                 style={{ fontSize: Math.max(9, token * 0.11) }}
               >
@@ -254,7 +278,18 @@ export default function SeatCircle({
                 {p.role === "borracho" && p.drunkAs ? ` (${ROLES[p.drunkAs].name})` : ""}
               </span>
             )}
-            <StatusRow p={p} state={state} showRoles={showRoles} extra={marks[p.id]} size={token} />
+            <StatusRow
+              p={p}
+              state={state}
+              showRoles={showRoles}
+              extra={marks[p.id]}
+              size={token}
+              inwardX={centerX - c.x}
+              inwardY={centerY - c.y}
+              isExtreme={isExtreme}
+              isTop={isTop}
+              isSide={isSide}
+            />
           </div>
         );
       })}
@@ -262,23 +297,60 @@ export default function SeatCircle({
   );
 }
 
-function StatusRow({ p, state, showRoles, extra = [], size }) {
+
+function StatusRow({ p, state, showRoles, extra = [], size, inwardX, inwardY, isExtreme, isTop, isSide  }) {
   const items = [];
+
   if (showRoles) {
     if (p.poisoned) items.push(["🧪", "Envenenado"]);
     if (p.role === "borracho") items.push(["🍺", "Borracho"]);
-    if (state.redHerring === p.id) items.push(["🔮", "Falso positivo de la Adivina"]);
-  }
+
+    if (state.redHerring && state.redHerring === p.role) {
+      items.push(["🔮", "Falso positivo de la Adivina"]);
+    }
+
+    if (state.redHerringPlayer === p.id) {
+      items.push(["🔮", "Falso positivo manual de la Adivina"]);
+    }
+  }  
+
   for (const e of extra) items.push(e);
   if (!items.length) return null;
+
+  const horizontal = inwardX >= 0 ? "right" : "left";
+  const vertical = inwardY >= 0 ? "bottom" : "top";
+
   return (
-    <span className="absolute -bottom-3 left-1/2 flex -translate-x-1/2 gap-0.5">
+    <span
+  className="absolute flex gap-0.5"
+  style={{
+    ...(isTop
+      ? { left: "50%", top: "100%" }
+      : isSide
+        ? { [horizontal]: 0, top: "50%" }
+        : { [vertical]: 0, [horizontal]: 0 }),
+
+    transform: isTop
+  ? "translate(-50%, -10%)"
+  : isSide
+    ? `translate(${inwardX >= 0 ? (horizontal === "left" ? "-10%" : "50%") : "-50%"}, -50%)`
+    : isExtreme
+      ? `translate(${horizontal === "left" ? "-30%" : "30%"}, ${vertical === "top" ? "-10%" : "85%"})`
+      : inwardX >= 0
+        ? `translate(${horizontal === "left" ? "-10%" : "50%"}, ${vertical === "top" ? "-10%" : "10%"})`
+        : `translate(-50%, ${vertical === "top" ? "-20%" : "20%"})`,
+  }}
+  >
       {items.map(([icon, title], k) => (
         <span
           key={k}
           title={title}
           className="grid place-items-center rounded-full border border-ink bg-paper-raised"
-          style={{ width: Math.max(20, size * 0.22), height: Math.max(20, size * 0.22), fontSize: Math.max(10, size * 0.12) }}
+          style={{
+            width: Math.max(36, size * 0.38),
+            height: Math.max(36, size * 0.38),
+            fontSize: Math.max(20, size * 0.22),
+          }}
         >
           {icon}
         </span>

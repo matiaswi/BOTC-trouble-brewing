@@ -33,7 +33,7 @@ export default function SetupSeats({ settings, setSettings }) {
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-      <div className="min-w-0">
+      <div className="min-w-0 lg:mt-5 lg:[&>div]:max-h-[calc(100dvh-100px)]">
         <SeatCircle
           state={state}
           showRoles={false}
@@ -130,6 +130,7 @@ export default function SetupSeats({ settings, setSettings }) {
           <div className="flex flex-col items-center gap-3">
             <Button
               size="lg"
+              className="w-full"
               disabled={count < MIN_PLAYERS}
               onClick={() => {
                 if (hasDuplicateNames()) {
@@ -139,9 +140,10 @@ export default function SetupSeats({ settings, setSettings }) {
 
                 setDuplicateError(false);
                 dispatch({ type: "SET", key: "phase", value: "roles" });
+                dispatch({ type: "SET", key: "setupStep", value: "bag" });
               }}
             >
-              Siguiente: roles <ArrowRight />
+              Siguiente<ArrowRight />
             </Button>
 
             {duplicateError && (

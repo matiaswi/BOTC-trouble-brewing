@@ -1,8 +1,8 @@
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Dialog, Tabs, cn } from "@streamuilib/react";
-import { Eye, EyeOff, Moon, RefreshCcw, Sun } from "lucide-react";
+import { Moon, RefreshCcw, Sun } from "lucide-react";
 import { useStore, loadSettings, saveSettings } from "./state/store.jsx";
-import { alivePlayers, isEvil, phaseLabel, winCheck } from "./state/logic.js";
+import { alivePlayers, isEvil, phaseLabel, votesNeeded, winCheck } from "./state/logic.js";
 import SetupSeats from "./components/SetupSeats.jsx";
 import SetupRoles from "./components/SetupRoles.jsx";
 import SeatCircle from "./components/SeatCircle.jsx";
@@ -10,12 +10,14 @@ import NightAssistant, { nightDecorations, useNight } from "./components/NightAs
 import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
 import GrimoireList from "./components/GrimoireList.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
-import { fmt, useTimerTicker } from "./components/Timer.jsx";
+import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAMS } from "./data/roles.js";
 
 export default function App() {
   const { state } = useStore();
   const [settings, setSettingsRaw] = useState(loadSettings);
+  const [timerFullscreen, setTimerFullscreen] = useState(false);
+  const [confirm, setConfirm] = useState(false);
   const setSettings = (s) => {
     setSettingsRaw(s);
     saveSettings(s);
@@ -26,24 +28,77 @@ export default function App() {
     document.documentElement.classList.toggle("dark", !!settings.dark);
   }, [settings.dark]);
 
-  return (
+    return (
     <div className="min-h-dvh bg-paper text-ink">
-      <Header settings={settings} setSettings={setSettings} ticker={ticker} />
-      <main className="mx-auto max-w-[1500px] px-3 pt-4 pb-10 sm:px-5">
-        {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
-        {state.phase === "roles" && <SetupRoles settings={settings} />}
-        {state.phase === "game" && <Game settings={settings} ticker={ticker} />}
-      </main>
-      <AlertsDialog />
+      {timerFullscreen ? (
+        <div className="flex min-h-dvh flex-col items-center justify-center gap-6 px-4 py-8">
+          <div className="w-full max-w-3xl">
+            <h2 className="mb-4 text-center text-3xl font-black">
+              <span className="inline-flex items-center justify-center gap-2">
+                ☀️ {phaseLabel(state)}
+              </span>
+            </h2>
+
+            <div className="grid grid-cols-2 gap-3 text-center">
+              <div className="border border-ink bg-[#39205F] text-white px-3 py-3 shadow-brutal-sm">
+                <div className="text-3xl font-black">
+                  {alivePlayers(state).length}/{state.players.length}
+                </div>
+                <div className="text-sm font-semibold uppercase text-white/80">
+                  Vivos
+                </div>
+              </div>
+
+              <div className="border border-ink bg-[#39205F] text-white px-3 py-3 shadow-brutal-sm">
+                <div className="text-3xl font-black">
+                  {votesNeeded(state)}
+                </div>
+                <div className="text-sm font-semibold uppercase text-white/80">
+                  Votos para ejecutar
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <TimerCard
+            ticker={ticker}
+            fullscreen
+            onShowBoard={() => setTimerFullscreen(false)}
+          />
+        </div>
+      ) : (
+        <>
+          <Header
+            settings={settings}
+            setSettings={setSettings}
+            ticker={ticker}
+            confirm={confirm}
+            setConfirm={setConfirm}
+          />
+          <main className="mx-auto max-w-[1600px] px-3 pt-4 pb-0 sm:px-5">
+            {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
+            {state.phase === "roles" && (
+              <SetupRoles settings={settings} onNewGame={() => setConfirm(true)} />
+            )}
+            {state.phase === "game" && (
+              <Game
+                settings={settings}
+                ticker={ticker}
+                onEnterTimerFullscreen={() => setTimerFullscreen(true)}
+              />
+            )}
+          </main>
+          <AlertsDialog />
+        </>
+      )}
     </div>
   );
-}
+  }
 
 // ---------------------------------------------------------------------------
 
-function Header({ settings, setSettings, ticker }) {
+function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
   const { state, dispatch } = useStore();
-  const [confirm, setConfirm] = useState(false);
   const inGame = state.phase === "game";
 
   return (
@@ -67,17 +122,6 @@ function Header({ settings, setSettings, ticker }) {
             </Badge>
           )}
         </div>
-        {inGame && (
-          <Button
-            size="sm"
-            variant={settings.hideRoles ? "pink" : "secondary"}
-            onClick={() => setSettings({ ...settings, hideRoles: !settings.hideRoles })}
-            title="Ocultar roles de la pantalla (vista pública)"
-          >
-            {settings.hideRoles ? <EyeOff /> : <Eye />}
-            <span className="hidden sm:inline">{settings.hideRoles ? "Roles ocultos" : "Roles visibles"}</span>
-          </Button>
-        )}
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
@@ -90,36 +134,37 @@ function Header({ settings, setSettings, ticker }) {
         open={confirm}
         onOpenChange={setConfirm}
         title="¿Empezar una nueva partida?"
-        description="Se borran roles, estados, votos e historial de la partida actual."
         footer={
-          <>
-            <Button variant="secondary" onClick={() => setConfirm(false)}>
-              Cancelar
-            </Button>
-            <Button
-              variant="pink"
-              onClick={() => {
-                dispatch({ type: "NEW_GAME", keepPlayers: false });
-                setConfirm(false);
-              }}
-            >
-              Borrar todo
-            </Button>
-            <Button
-              disabled={!state.players.length}
-              onClick={() => {
-                dispatch({ type: "NEW_GAME", keepPlayers: true });
-                setConfirm(false);
-              }}
-            >
-              Misma ronda, nuevos roles
-            </Button>
-          </>
-        }
+              <div className="flex w-full justify-center gap-2">
+                <Button variant="secondary" onClick={() => setConfirm(false)}>
+                  Cancelar
+                </Button>
+                <Button
+                  disabled={!state.players.length}
+                  onClick={() => {
+                    dispatch({ type: "NEW_GAME", keepPlayers: true });
+                    setConfirm(false);
+                  }}
+                >
+                  Misma ronda
+                </Button>
+                <Button
+                  variant="pink"
+                  onClick={() => {
+                    dispatch({ type: "NEW_GAME", keepPlayers: false });
+                    setConfirm(false);
+                  }}
+                >
+                  Borrar todo
+                </Button>
+              </div>
+            }
       >
         <p className="text-sm">
-          <b>Misma ronda</b> conserva los nombres y el orden de asientos (después podés reacomodarlos arrastrando). <b>Borrar todo</b> vuelve a cargar la ronda desde cero.
-        </p>
+        <b>Misma ronda</b> conserva los nombres de los jugadores y el orden de asientos (después podés reacomodarlos).
+        <br /><br />
+        <b>Borrar todo</b> vuelve a cargar la ronda desde cero.
+      </p>
       </Dialog>
     </header>
   );
@@ -127,7 +172,7 @@ function Header({ settings, setSettings, ticker }) {
 
 // ---------------------------------------------------------------------------
 
-function Game({ settings, ticker }) {
+function Game({ settings, ticker, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
   const [picker, setPicker] = useState(null);
   const [openPlayer, setOpenPlayer] = useState(null);
@@ -152,7 +197,13 @@ function Game({ settings, ticker }) {
       content: state.isNight ? (
         <NightAssistant setPicker={setPicker} onShow={setShow} />
       ) : (
-        <DayPanel setPicker={setPicker} ticker={ticker} exec={exec} setExec={setExec} />
+        <DayPanel
+          setPicker={setPicker}
+          ticker={ticker}
+          exec={exec}
+          setExec={setExec}
+          onEnterTimerFullscreen={onEnterTimerFullscreen}
+        />
       ),
     },
     { id: "grim", label: "📜 Grimorio", content: <GrimoireList onOpen={setOpenPlayer} /> },
@@ -177,8 +228,8 @@ function Game({ settings, ticker }) {
         </Alert>
       )}
 
-      <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
-        <div className="min-w-0">
+      <div className="grid gap-6 lg:translate-x-5 lg:grid-cols-[minmax(0,1fr)_420px]">
+        <div className="min-w-0 lg:-mt-5">
           <SeatCircle
             state={state}
             draggable={false}
@@ -213,7 +264,7 @@ function Game({ settings, ticker }) {
           </SeatCircle>
         </div>
 
-        <aside className="min-w-0">
+        <aside className="min-w-0 lg:translate-x-3">
           <Tabs items={tabs} label="Panel del moderador" />
         </aside>
       </div>

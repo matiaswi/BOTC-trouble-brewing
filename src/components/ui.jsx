@@ -29,7 +29,7 @@ export function RoleChip({ roleId, className, showTeam = false }) {
   );
 }
 
-export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className }) {
+export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false }) {
   return (
     <Select
       aria-label={label}
@@ -41,7 +41,7 @@ export function PlayerSelect({ state, value, onChange, label, filter = () => tru
       <option value="">{placeholder}</option>
       {state.players.filter(filter).map((p) => (
         <option key={p.id} value={p.id}>
-          {state.players.indexOf(p) + 1}. {p.name}
+          {p.name}{showRole && p.role ? ` - (${ROLES[p.role]?.name ?? p.role})` : ""}
           {p.alive ? "" : " 💀"}
         </option>
       ))}
@@ -71,7 +71,7 @@ export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placehold
 }
 
 /** Grilla de botones de rol, agrupada por equipo. */
-export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, labelFor, subFor }) {
+export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, labelFor, subFor, colorByTeam = false }) {
   return (
     <div className="flex flex-col gap-3">
       {TEAM_ORDER.map((t) => {
@@ -82,7 +82,7 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
             <div className="mb-1.5 flex items-center gap-2 text-xs font-bold tracking-wide uppercase">
               <TeamBadge team={t} />
             </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            <div className="grid grid-cols-4 gap-2">
               {list.map((r) => {
                 const active = isActive?.(r);
                 const disabled = isDisabled?.(r);
@@ -97,9 +97,9 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
                                   "flex min-h-12 cursor-pointer flex-col items-start justify-center border border-ink px-2 py-1.5 text-left text-sm font-semibold shadow-brutal-sm transition-[translate,box-shadow] duration-100",
                                   "hover:-translate-x-px hover:-translate-y-px hover:shadow-brutal active:translate-x-0.5 active:translate-y-0.5 active:shadow-none",
                                   "disabled:cursor-not-allowed disabled:opacity-40 disabled:shadow-none disabled:hover:translate-0",
-                                  active ? "text-[#171717]" : "bg-paper-raised",
+                                  colorByTeam ? "text-black" : active ? "text-[#171717]" : "bg-paper-raised",
                                 )}
-                                style={active ? { backgroundColor: TEAMS[t].color } : undefined}
+                                style={active || colorByTeam ? { backgroundColor: TEAMS[t].color } : undefined}
                   >
                     <span>
                       <span aria-hidden>{ROLES[r].icon}</span> {labelFor ? labelFor(r) : ROLES[r].name}

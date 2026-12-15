@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Alert, Badge, Button, Dialog, Input, Switch, Textarea } from "@streamuilib/react";
 import { useStore } from "../state/store.jsx";
-import { ROLES, rolesOfTeam } from "../data/roles.js";
+import { ROLES, rolesOfTeam, TEAMS } from "../data/roles.js";
 import { byId, isEvil, isGood } from "../state/logic.js";
 import { RoleSelect, TeamBadge } from "./ui.jsx";
 
@@ -86,7 +86,11 @@ export function PlayerDialog({ playerId, onClose }) {
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {role && <TeamBadge team={role.team} />}
-          {role && <Badge tone={isGood(p) ? "blue" : "pink"}>{isEvil(p) ? "Malvado" : "Bueno"}</Badge>}
+          {role && (
+            <Badge style={{ backgroundColor: isEvil(p) ? TEAMS.minion.color : TEAMS.civil.color }}>
+              {isEvil(p) ? "Equipo del Mal" : "Equipo del Bien"}
+            </Badge>
+          )}
           {p.formerRole && <Badge tone="paper">antes: {ROLES[p.formerRole].name}</Badge>}
           {!p.alive && <Badge tone="paper">💀 {p.death?.cause ?? "muerto"}</Badge>}
         </div>
@@ -110,14 +114,38 @@ export function PlayerDialog({ playerId, onClose }) {
         </div>
 
         <div className="flex flex-col gap-3">
-          <Toggle id="sw-alive" label="Vivo" checked={p.alive} onChange={() => dispatch({ type: "TOGGLE_ALIVE", id: p.id })} />
-          <Toggle id="sw-poison" label="🧪 Envenenado" checked={p.poisoned} onChange={() => dispatch({ type: "TOGGLE_POISON", id: p.id })} />
-          {p.role !== "diablillo" && (
+          <Toggle
+            id="sw-alive"
+            label="🟢 Vivo"
+            checked={p.alive}
+            onChange={() => dispatch({ type: "TOGGLE_ALIVE", id: p.id })}
+          />
+
+          <Toggle
+            id="sw-poison"
+            label="🧪 Envenenado"
+            checked={p.poisoned}
+            onChange={() => dispatch({ type: "TOGGLE_POISON", id: p.id })}
+          />
+
+          {isGood(p) && (
             <Toggle
               id="sw-rh"
               label="🔮 Falso positivo de la Adivina"
-              checked={state.redHerring === p.id}
-              onChange={(v) => dispatch({ type: "SET", key: "redHerring", value: v ? p.id : null })}
+              checked={state.redHerringPlayer === p.id || state.redHerring === p.role}
+              onChange={(v) => {
+                if (v) {
+                  dispatch({ type: "SET", key: "redHerring", value: null });
+                  dispatch({ type: "SET", key: "redHerringPlayer", value: p.id });
+                } else {
+                  if (state.redHerringPlayer === p.id) {
+                    dispatch({ type: "SET", key: "redHerringPlayer", value: null });
+                  }
+                  if (state.redHerring === p.role) {
+                    dispatch({ type: "SET", key: "redHerring", value: null });
+                  }
+                }
+              }}
             />
           )}
         </div>
@@ -134,7 +162,7 @@ export function PlayerDialog({ playerId, onClose }) {
 function Toggle({ id, label, checked, onChange }) {
   return (
     <div className="flex items-center justify-between gap-3">
-      <span id={id} className="text-sm font-semibold">
+      <span id={id} className="text-lg font-semibold">
         {label}
       </span>
       <Switch aria-labelledby={id} checked={checked} onCheckedChange={onChange} />

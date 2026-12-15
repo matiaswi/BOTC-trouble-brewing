@@ -66,7 +66,11 @@ export function empathCount(state, id) {
 export function fortuneResult(state, ids) {
   return ids.some((id) => {
     const p = byId(state, id);
-    return p && (p.role === "diablillo" || state.redHerring === id);
+    return p && (
+      p.role === "diablillo" ||
+      state.redHerring === p.role ||
+      state.redHerringPlayer === id
+    );
   });
 }
 
@@ -80,9 +84,9 @@ export const shuffle = (arr) => {
 };
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
-/** Roles buenos que no están en juego (ni como falso rol del Borracho). */
+/** Roles buenos que no están en la bolsa ni como falso rol del Borracho. */
 export function goodRolesNotInPlay(state) {
-  const used = new Set(state.players.flatMap((p) => [p.role, p.drunkAs].filter(Boolean)));
+  const used = new Set([...state.bag, state.drunkToken].filter(Boolean));
   return [...rolesOfTeam("civil"), ...rolesOfTeam("forastero")].filter((r) => !used.has(r));
 }
 
@@ -116,14 +120,15 @@ const FIRST_NIGHT = [
   "_dusk",
   "_minions",
   "_demon",
+  "_minion_bluffs",
   "envenenador",
+  "espia",
   "lavandera",
   "bibliotecario",
   "investigador",
   "chef",
   "empatica",
   "adivina",
-  "espia",
   "_dawn",
 ];
 
@@ -131,13 +136,13 @@ const OTHER_NIGHTS = [
   "_dusk",
   "envenenador",
   "monje",
+  "espia",
   "_newdemon",
   "diablillo",
   "criador",
+  "sepulturero",
   "empatica",
   "adivina",
-  "sepulturero",
-  "espia",
   "_dawn",
 ];
 
@@ -167,8 +172,8 @@ export function nightSteps(state, n) {
       if (!minions.length) continue;
       steps.push({
         id,
-        title: "Info de Minions",
-        icon: "👥",
+        title: "Reconocimiento del Mal",
+        icon: "😈👥",
         holders: minions.map((p) => p.id),
         active: true,
       });
@@ -186,6 +191,21 @@ export function nightSteps(state, n) {
       });
       continue;
     }
+    
+    if (id === "_minion_bluffs") {
+      const minions = state.players.filter((p) => teamOf(p) === "minion");
+      if (!minions.length || !inPlay(state, "buchon")) continue;
+
+      steps.push({
+        id,
+        title: "Info de los Minions",
+        icon: "👥",
+        holders: minions.map((p) => p.id),
+        active: true,
+      });
+      continue;
+    }
+
     if (id === "_newdemon") {
       if (!state.pendingNewDemon) continue;
       steps.push({
@@ -208,13 +228,13 @@ export function nightSteps(state, n) {
     if (id === "criador") {
       const died = holders.some((p) => !p.alive && p.death?.when === "noche" && p.death?.n === n);
       active = died;
-      skipReason = died ? null : "Solo se despierta si murió esta noche";
+      skipReason = died ? null : "Solo se despierta si murió esta noche.";
     }
     if (id === "sepulturero" && active) {
       const ex = state.lastExecution;
       if (!ex || ex.day !== n - 1) {
         active = false;
-        skipReason = "Hoy no hubo ejecución";
+        skipReason = "Hoy no hubo ejecución.";
       }
     }
     if (id === "diablillo" && evil.length === 0) active = false;
