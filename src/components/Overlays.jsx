@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { Alert, Badge, Button, Dialog, Input, Switch, Textarea } from "@streamuilib/react";
 import { useStore } from "../state/store.jsx";
-import { ROLES, rolesOfTeam, TEAMS } from "../data/roles.js";
+import { ROLES, rolesOfTeam, TEAM_COLORS } from "../data/roles.js";
 import { byId, isEvil, isGood } from "../state/logic.js";
 import { RoleSelect, TeamBadge } from "./ui.jsx";
 
@@ -87,7 +87,7 @@ export function PlayerDialog({ playerId, onClose }) {
         <div className="flex flex-wrap items-center gap-2">
           {role && <TeamBadge team={role.team} />}
           {role && (
-            <Badge style={{ backgroundColor: isEvil(p) ? TEAMS.minion.color : TEAMS.civil.color }}>
+            <Badge style={{ backgroundColor: isEvil(p) ? TEAM_COLORS.mal : TEAM_COLORS.bien }}>
               {isEvil(p) ? "Equipo del Mal" : "Equipo del Bien"}
             </Badge>
           )}

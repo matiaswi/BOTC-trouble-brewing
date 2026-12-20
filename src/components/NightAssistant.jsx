@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, cn } from "@streamuilib/react";
 import { ChevronLeft, ChevronRight, Eye, Minus, Plus, Sparkles, Sun, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
-import { ROLES } from "../data/roles.js";
+import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
 import {
   aliveNeighbors,
   byId,
@@ -275,6 +275,20 @@ function Instruction({ children }) {
   return <p className="text-[15px] leading-snug font-medium">{children}</p>;
 }
 
+function NeighborRole({ player }) {
+  const role = ROLES[player.role];
+  const dual = player.role === "recluso" || player.role === "espia";
+  const style = dual
+    ? {
+        backgroundImage: `linear-gradient(to bottom, ${TEAM_COLORS.bien} 50%, ${TEAM_COLORS.mal} 50%)`,
+        backgroundClip: "text",
+        WebkitBackgroundClip: "text",
+        color: "transparent",
+      }
+    : { color: role ? (TEAMS[role.team].good ? TEAM_COLORS.bien : TEAM_COLORS.mal) : undefined };
+  return <b style={style}>{player.name} ({roleName(player.role)})</b>;
+}
+
 function PhaseNotice({ title, children }) {
   return (
     <div className="border border-ink bg-paper-sunken p-3 text-ink">
@@ -495,7 +509,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
                   <ul className="list-disc pl-5">
                     {nb.map((x) => (
                       <li key={x.id}>
-                        <b>{x.name} ({roleName(x.role)})</b>
+                        <NeighborRole player={x} />
                       </li>
                     ))}
                   </ul>
