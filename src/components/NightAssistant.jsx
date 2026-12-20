@@ -327,7 +327,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
 
   if (step.roleChange) {
     const player = byId(state, step.roleChange.playerId);
-    const role = ROLES[step.roleChange.roleId];
+    const role = ROLES[player?.role ?? step.roleChange.roleId];
     return (
       <>
         <Instruction>Despertá a <b>{player?.name}</b> y avisale que ahora es <b>{role?.name} {role?.icon}</b>.</Instruction>

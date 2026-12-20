@@ -276,7 +276,14 @@ export function nightSteps(state, n) {
       skipReason,
     });
   }
-  const changes = (state.roleChanges ?? []).filter((c) => c.night === n);
+  const duskPlayers = new Set();
+  const changes = (state.roleChanges ?? []).filter((c) => {
+    if (c.night !== n) return false;
+    if (c.afterStepId !== "_dusk") return true;
+    if (duskPlayers.has(c.playerId)) return false;
+    duskPlayers.add(c.playerId);
+    return true;
+  });
   const inserted = new Set();
   const result = [];
   const append = (step) => {

@@ -77,6 +77,13 @@ function changePlayerRole(s, p, roleId) {
   const currentStep = s.nights?.[s.night]?.stepId;
   const afterStepId = s.isNight ? (currentStep ?? "_dusk") : "_dusk";
   s.roleChanges ??= [];
+  if (!s.isNight) {
+    const pending = s.roleChanges.find((c) => c.playerId === p.id && c.night === s.day + 1 && c.afterStepId === "_dusk");
+    if (pending) {
+      pending.roleId = roleId;
+      return;
+    }
+  }
   s.roleChanges.push({
     id: uid(), playerId: p.id, roleId, previousRole,
     night: s.isNight ? s.night : s.day + 1,
