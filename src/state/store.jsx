@@ -36,6 +36,8 @@ export function initialState(timerMinutes = 5) {
     redHerringPlayer: null,
     demonBluffs: [],
     minionBluffs: [],
+    minionBluffMode: "shared",
+    minionBluffsByRole: {},
     isNight: true,
     night: 0,
     day: 0,

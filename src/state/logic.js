@@ -84,6 +84,14 @@ export const shuffle = (arr) => {
 };
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+export const minionBluffsFor = (state, roleId) =>
+  (state.minionBluffMode === "individual" ? state.minionBluffsByRole?.[roleId] ?? [] : state.minionBluffs ?? []).filter(Boolean);
+
+export function sameBluffs(a, b) {
+  return a.length === 3 && b.length === 3 && new Set(a).size === 3 &&
+    new Set(b).size === 3 && a.every((role) => b.includes(role));
+}
+
 /** Roles buenos que no están en la bolsa ni como falso rol del Borracho. */
 export function goodRolesNotInPlay(state) {
   const used = new Set([...state.bag, state.drunkToken].filter(Boolean));

@@ -27,11 +27,14 @@ export default function SetupRoles({ settings, onNewGame }) {
 
   const hasFT = state.bag.includes("adivina");
   const hasBuchon = state.bag.includes("buchon");
+  const minionRoles = state.bag.filter((r) => ROLES[r]?.team === "minion");
 
   const missing = [];
   if (hasFT && !state.redHerring) missing.push("el falso positivo de la Adivina");
   if ((state.demonBluffs ?? []).filter(Boolean).length < 3) missing.push("los 3 roles para el Demonio");
-  if (hasBuchon && (state.minionBluffs ?? []).filter(Boolean).length < 3) missing.push("los 3 roles del Buchón");
+  if (hasBuchon && (state.minionBluffMode === "individual"
+    ? minionRoles.some((r) => (state.minionBluffsByRole?.[r] ?? []).filter(Boolean).length < 3)
+    : (state.minionBluffs ?? []).filter(Boolean).length < 3)) missing.push("los 3 bluffs de cada Minion");
 
   const canAssign = missing.length === 0;
 
@@ -294,6 +297,7 @@ function ExtrasStep({ canAssign }) {
   const notInPlay = goodRolesNotInPlay(state);
   const hasFT = state.bag.includes("adivina");
   const hasBuchon = state.bag.includes("buchon");
+  const minionRoles = state.bag.filter((r) => ROLES[r]?.team === "minion");
   const redHerringCandidates = state.bag.filter(
     (r) => r !== "adivina" && isGood({ role: r })
   );
@@ -327,7 +331,7 @@ function ExtrasStep({ canAssign }) {
             onChange={(v) => setBluff(key, i, v)}
           />
         ))}
-        <Button size="sm" variant="secondary" onClick={() => suggestBluffs(key)}>
+        <Button size="sm" variant="blue" onClick={() => suggestBluffs(key)}>
           <Shuffle /> Sugerir 3 al azar
         </Button>
       </CardContent>
@@ -356,7 +360,7 @@ function ExtrasStep({ canAssign }) {
               </div>
               <Button
                 size="icon"
-                variant="secondary"
+                variant="blue"
                 aria-label="Elegir al azar"
                 disabled={!redHerringCandidates.length}
                 onClick={() => set("redHerring", pick(redHerringCandidates) ?? null)}
@@ -367,8 +371,47 @@ function ExtrasStep({ canAssign }) {
           </Card>
         )}
         {bluffEditor("demonBluffs", "😈 Roles (bluffs) para el Demonio", "3 roles del equipo del Bien que NO están en juego. Se muestran al Demonio la 1ª noche.", "pink")}
-        {hasBuchon &&
-          bluffEditor("minionBluffs", "🗣️ Roles (bluffs) para los Minions (efecto Buchón)", "3 roles del equipo del Bien que NO están en juego. Se muestran a cada Minion la 1ª noche.", "orange")}
+        {hasBuchon && (
+          <Card tone="orange">
+            <CardHeader>
+              <CardTitle>🗣️ Bluffs para los Minions (efecto del Buchón)</CardTitle>
+              <CardDescription>Elegí los 3 roles del Bien que recibirá cada Minion la primera noche.</CardDescription>
+            </CardHeader>
+            <CardContent className="flex flex-col gap-3">
+              <div className="flex flex-wrap gap-2">
+                <Button size="sm" variant={state.minionBluffMode !== "individual" ? "primary" : "secondary"} onClick={() => set("minionBluffMode", "shared")}>Iguales para todos los Minions</Button>
+                <Button size="sm" variant="secondary" disabled={(state.demonBluffs ?? []).filter(Boolean).length !== 3} onClick={() => {
+                  set("minionBluffs", [...state.demonBluffs]);
+                  set("minionBluffMode", "shared");
+                }}>Mismos Bluffs que el Demonio</Button>
+                <Button size="sm" variant={state.minionBluffMode === "individual" ? "primary" : "secondary"} onClick={() => set("minionBluffMode", "individual")}>Por Minion</Button>
+              </div>
+              {state.minionBluffMode !== "individual" ? (
+                <>
+                  {[0, 1, 2].map((i) => (
+                    <RoleSelect key={i} label={`Bluff ${i + 1}`} roles={notInPlay.filter((r) => r !== "borracho" && (r === state.minionBluffs?.[i] || !(state.minionBluffs ?? []).includes(r)))} value={state.minionBluffs?.[i]} onChange={(v) => setBluff("minionBluffs", i, v)} />
+                  ))}
+                  <Button size="sm" variant="blue" onClick={() => suggestBluffs("minionBluffs")}><Shuffle /> Sugerir 3 al azar</Button>
+                </>
+              ) : minionRoles.map((roleId) => {
+                const bluffs = state.minionBluffsByRole?.[roleId] ?? [];
+                const update = (values) => set("minionBluffsByRole", { ...state.minionBluffsByRole, [roleId]: values });
+                return (
+                  <div key={roleId} className="flex flex-col gap-2 border border-ink p-3">
+                    <h3 className="font-bold">{ROLES[roleId].name}</h3>
+                    {[0, 1, 2].map((i) => (
+                      <RoleSelect key={i} label={`Bluff ${i + 1}`} roles={notInPlay.filter((r) => r !== "borracho" && (r === bluffs[i] || !bluffs.includes(r)))} value={bluffs[i]} onChange={(v) => { const next = [...bluffs]; next[i] = v; update(next); }} />
+                    ))}
+                    <div className="grid grid-cols-2 gap-2">
+                      <Button size="sm" variant="blue" className="min-w-0 whitespace-normal" onClick={() => update(shuffle(notInPlay.filter((r) => r !== "borracho")).slice(0, 3))}><Shuffle /> Sugerir 3 al azar</Button>
+                      <Button size="sm" variant="secondary" className="min-w-0 whitespace-normal" disabled={(state.demonBluffs ?? []).filter(Boolean).length !== 3} onClick={() => update([...state.demonBluffs])}>Mismos Bluffs que el Demonio</Button>
+                    </div>
+                  </div>
+                );
+              })}
+            </CardContent>
+          </Card>
+        )}
       </div>
 
       <div className="flex flex-col gap-4">

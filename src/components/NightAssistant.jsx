@@ -13,6 +13,8 @@ import {
   inPlay,
   isImpaired,
   lifeChanges,
+  minionBluffsFor,
+  sameBluffs,
   nameOf,
   nightSteps,
   roleName,
@@ -371,7 +373,8 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá al Demonio (<b>{demon?.name}</b>) y a los Minions (<b>{minions.map((p) => p.name).join(", ")}</b>). Que se reconozcan entre sí.
+            Despertá al Demonio (<b>{demon?.name}</b>) y a los Minions (<b>{minions.map((p) => p.name).join(", ")}</b>).<br />
+            Que se reconozcan entre sí.
           </Instruction>
           {state.players.length < 7 && <p className="text-xs text-ink-muted">ℹ️ Regla oficial: con 5-6 jugadores este paso suele omitirse. Decidís vos.</p>}
         </>
@@ -389,7 +392,8 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá al Demonio. Mostrale 3 roles del Bien que no están en juego.
+            Despertá al Demonio.<br />
+            Mostrále 3 roles del Bien que no están en juego.
           </Instruction>
           <div className="grid gap-2">
             {[0, 1, 2].map((i) => (
@@ -420,21 +424,32 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
 
     case "_minion_bluffs": {
       const minions = holders;
-      const bluffs = (state.minionBluffs ?? []).filter(Boolean);
+      const entries = minions.map((p) => ({ player: p, bluffs: minionBluffsFor(state, p.role) }));
+      const shared = entries.length > 0 && entries.every((entry) => sameBluffs(entry.bluffs, entries[0].bluffs));
+      const groups = shared ? [{ id: "shared", title: "Todos los Minions recibirán los mismos 3 bluffs:", bluffs: entries[0].bluffs }] :
+        entries.map(({ player, bluffs }) => ({ id: player.id, title: <>Despertá a <b>{player.name}</b> y mostrále:</>, bluffs }));
 
       return (
         <>
           <Instruction>
-            Despertá a cada Minion por separado y mostrále 3 roles del Bien que no están en juego.
+            Despertá a cada Minion por separado.<br />
+            Mostráles 3 roles del Bien que no están en juego.
           </Instruction>
-          <ShowButton
-            onShow={onShow}
-            content={{
-              title: "Roles que NO están en juego",
-              big: bluffs.length ? bluffs.map(roleName).join(" · ") : "No se definieron los 3 bluffs",
-              lines: [],
-            }}
-          />
+          {groups.map(({ id, title, bluffs }) => (
+            <div key={id} className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
+              <p className={shared ? "font-bold" : "font-normal"}>{title}</p>
+              {bluffs.length ? (
+                <ul className="list-disc pl-5">
+                  {bluffs.map((r) => <li key={r}><RoleChip roleId={r} /></li>)}
+                </ul>
+              ) : <p>No se definieron los 3 bluffs.</p>}
+              <ShowButton onShow={onShow} content={{
+                title: "Roles que NO están en juego",
+                big: bluffs.length === 3 ? bluffs.map(roleName).join(" · ") : "No se definieron los 3 bluffs",
+                lines: [],
+              }} />
+            </div>
+          ))}
         </>
       );
     }
