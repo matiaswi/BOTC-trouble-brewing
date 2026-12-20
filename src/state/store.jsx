@@ -42,6 +42,7 @@ export function initialState(timerMinutes = 5) {
     nights: {},
     lastExecution: null,
     pendingNewDemon: null,
+    roleChanges: [],
     poisonTarget: null,
     poisonerId: null,
     virginUsed: false,
@@ -66,6 +67,21 @@ function log(s, text) {
 
 function alert(s, tone, title, text, actions) {
   s.alerts.push({ id: uid(), tone, title, text, actions });
+}
+
+function changePlayerRole(s, p, roleId) {
+  if (!p || p.role === roleId) return;
+  const previousRole = p.role;
+  p.role = roleId;
+  if (s.phase !== "game" || !previousRole || !roleId) return;
+  const currentStep = s.nights?.[s.night]?.stepId;
+  const afterStepId = s.isNight ? (currentStep ?? "_dusk") : "_dusk";
+  s.roleChanges ??= [];
+  s.roleChanges.push({
+    id: uid(), playerId: p.id, roleId, previousRole,
+    night: s.isNight ? s.night : s.day + 1,
+    afterStepId,
+  });
 }
 
 const CAUSES = {
@@ -96,7 +112,7 @@ function kill(s, id, cause = "manual") {
         alert(s, "warning", "Mujer Escarlata envenenada", `${sw.name} está envenenada: NO se convierte en Demonio.`);
       } else {
         sw.formerRole = "mujer";
-        sw.role = "diablillo";
+        changePlayerRole(s, sw, "diablillo");
         if (!s.isNight) s.pendingNewDemon = sw.id;
         log(s, `💋 ${sw.name} (Mujer Escarlata) es el nuevo Diablillo.`);
         alert(
@@ -104,7 +120,7 @@ function kill(s, id, cause = "manual") {
           "info",
           "La Mujer Escarlata es el nuevo Demonio",
           `${sw.name} se convierte en Diablillo y la partida continúa. ` +
-            (s.isNight ? "Despertala ahora y mostrale que es el Diablillo." : "Se le avisará esta noche."),
+          (s.isNight ? "Se le avisará en la fase Cambio de Rol." : "Se le avisará la próxima noche."),
         );
       }
     }
@@ -319,7 +335,7 @@ function reducer(state, action) {
       if (np) {
         clearRoleEffects(s, np);
         np.formerRole = np.role;
-        np.role = "diablillo";
+        changePlayerRole(s, np, "diablillo");
         log(s, `😈 ${np.name} (${ROLES[np.formerRole]?.name}) es el nuevo Diablillo.`);
       }
       return s;
@@ -376,6 +392,7 @@ function reducer(state, action) {
       if (p?.role === "diablillo" && sw?.formerRole === "mujer") {
         sw.role = "mujer";
         sw.formerRole = null;
+        s.roleChanges = (s.roleChanges ?? []).filter((change) => !(change.playerId === sw.id && change.roleId === "diablillo" && change.night === s.day + 1));
         s.pendingNewDemon = null;
       }
       if (s.winner?.reason?.includes(p?.name)) s.winner = null;
@@ -454,13 +471,25 @@ function reducer(state, action) {
 
     case "CHANGE_ROLE": {
       const p = byId(s, action.id);
+      if (!p) return state;
+      const previousRole = p.role;
 
       if (p.role !== action.roleId) {
         clearRoleEffects(s, p);
       }
 
-      p.role = action.roleId;
+      changePlayerRole(s, p, action.roleId);
       p.drunkAs = action.roleId === "borracho" ? action.drunkAs ?? p.drunkAs : null;
+      const change = s.roleChanges?.at(-1);
+      if (previousRole !== action.roleId && s.phase === "game" && s.isNight && change?.playerId === p.id && change.roleId === action.roleId) {
+        const night = s.nights[s.night];
+        const steps = nightSteps(s, s.night);
+        if (night?.stepId === "_dawn" || !steps.some((step) => step.id === change.afterStepId)) {
+          const id = `_rolechange_${change.id}`;
+          night.stepId = id;
+          night.step = steps.findIndex((step) => step.id === id);
+        }
+      }
       return s;
     }
 

@@ -325,6 +325,17 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
   const alive = holders.filter((p) => p.alive);
   const sp = { state, d, slot, setSlot, choose };
 
+  if (step.roleChange) {
+    const player = byId(state, step.roleChange.playerId);
+    const role = ROLES[step.roleChange.roleId];
+    return (
+      <>
+        <Instruction>Despertá a <b>{player?.name}</b> y avisale que ahora es <b>{role?.name} {role?.icon}</b>.</Instruction>
+        <ShowButton onShow={onShow} content={{ title: "Ahora sos", big: `${role?.icon ?? ""} ${role?.name ?? "—"}`, lines: [] }} />
+      </>
+    );
+  }
+
   switch (step.id) {
     case "_dusk": {
       const poisoned = state.players.filter((p) => p.poisoned);

@@ -234,6 +234,7 @@ export function nightSteps(state, n) {
 
     if (id === "_newdemon") {
       if (!state.pendingNewDemon) continue;
+      if (state.roleChanges?.some((c) => c.night === n && c.playerId === state.pendingNewDemon && c.roleId === "diablillo")) continue;
       steps.push({
         id,
         title: "Nuevo Demonio",
@@ -275,7 +276,36 @@ export function nightSteps(state, n) {
       skipReason,
     });
   }
-  return steps;
+  const changes = (state.roleChanges ?? []).filter((c) => c.night === n);
+  const inserted = new Set();
+  const result = [];
+  const append = (step) => {
+    result.push(step);
+    for (const change of changes) {
+      if (change.afterStepId !== step.id || inserted.has(change.id)) continue;
+      inserted.add(change.id);
+      append({
+        id: `_rolechange_${change.id}`, title: "Cambio de Rol", icon: "🔄",
+        holders: [change.playerId], active: true, roleChange: change,
+      });
+    }
+  };
+  for (const step of steps) {
+    for (const change of changes) {
+      const anchor = order.indexOf(change.afterStepId);
+      const position = order.indexOf(step.id);
+      // Si el rol de origen desapareció, conservar su posición en el orden nocturno.
+      if (!inserted.has(change.id) && anchor >= 0 && position > anchor) {
+        inserted.add(change.id);
+        append({
+          id: `_rolechange_${change.id}`, title: "Cambio de Rol", icon: "🔄",
+          holders: [change.playerId], active: true, roleChange: change,
+        });
+      }
+    }
+    append(step);
+  }
+  return result;
 }
 
 /** Condiciones de victoria derivadas del estado (además de las que disparan alertas). */
