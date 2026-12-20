@@ -341,38 +341,9 @@ function ExtrasStep({ canAssign }) {
   return (
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-4">
-        {hasFT && (
-          <Card tone="blue">
-            <CardHeader>
-              <CardTitle>🔮 Falso positivo de la Adivina</CardTitle>
-              <CardDescription>
-                Un jugador del equipo del Bien, que la Adivina verá como Falso Positivo toda la partida.
-              </CardDescription>
-            </CardHeader>
-            <CardContent className="flex gap-2">
-              <div className="flex-1">
-                <RoleSelect
-                  label="Falso positivo"
-                  roles={redHerringCandidates}
-                  value={state.redHerring}
-                  onChange={(v) => set("redHerring", v)}
-                />
-              </div>
-              <Button
-                size="icon"
-                variant="blue"
-                aria-label="Elegir al azar"
-                disabled={!redHerringCandidates.length}
-                onClick={() => set("redHerring", pick(redHerringCandidates) ?? null)}
-              >
-                <Shuffle />
-              </Button>
-            </CardContent>
-          </Card>
-        )}
         {bluffEditor("demonBluffs", "😈 Roles (bluffs) para el Demonio", "3 roles del equipo del Bien que NO están en juego. Se muestran al Demonio la 1ª noche.", "pink")}
         {hasBuchon && (
-          <Card tone="orange">
+          <Card tone="pink">
             <CardHeader>
               <CardTitle>🗣️ Bluffs para los Minions (efecto del Buchón)</CardTitle>
               <CardDescription>Elegí los 3 roles del Bien que recibirá cada Minion la primera noche.</CardDescription>
@@ -423,9 +394,75 @@ function ExtrasStep({ canAssign }) {
       >
         Siguiente<ArrowRight />
       </Button>
+      {hasFT && (
+        <Card tone="blue">
+          <CardHeader>
+            <CardTitle>🔮 Falso positivo de la Adivina</CardTitle>
+            <CardDescription>Un jugador del equipo del Bien, que la Adivina verá como Falso Positivo toda la partida.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex gap-2">
+            <div className="flex-1">
+              <RoleSelect label="Falso positivo" roles={redHerringCandidates} value={state.redHerring} onChange={(v) => set("redHerring", v)} />
+            </div>
+            <Button size="icon" variant="blue" aria-label="Elegir al azar" disabled={!redHerringCandidates.length} onClick={() => set("redHerring", pick(redHerringCandidates) ?? null)}><Shuffle /></Button>
+          </CardContent>
+        </Card>
+      )}
+      <FirstNightPrep />
     </div>
     </div>
   );
+}
+
+function FirstNightPrep() {
+  const { state, dispatch } = useStore();
+  const present = new Set(state.bag);
+  const teams = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" };
+  const titles = {
+    bibliotecario: "📚 Bibliotecario (Info de 1º Noche)",
+    investigador: "🔎 Investigador (Info de 1º Noche)",
+    lavandera: "🧺 Lavandera (Info de 1º Noche)",
+  };
+  const prep = state.firstNightPrep ?? {};
+  const update = (id, patch) => dispatch({
+    type: "SET", key: "firstNightPrep",
+    value: { ...prep, [id]: { ...prep[id], ...patch } },
+  });
+
+  return Object.entries(teams).filter(([id]) => present.has(id)).map(([id, team]) => {
+    const config = prep[id] ?? {};
+    const targets = state.bag.filter((r) => r !== id && !(state.drunkToken === id && r === "borracho"));
+    const setTarget = (i, value) => {
+      const next = [...(config.targets ?? [])];
+      next[i] = value;
+      update(id, { targets: next, none: false });
+    };
+    const suggest = () => {
+      const actual = pick(targets.filter((r) => ROLES[r]?.team === team));
+      if (!actual) {
+        if (id === "bibliotecario") update(id, { none: true, targets: [], role: null });
+        return;
+      }
+      const other = pick(targets.filter((r) => r !== actual));
+      update(id, { targets: shuffle([actual, other].filter(Boolean)), role: actual, none: false });
+    };
+    return (
+      <Card key={id} tone="blue">
+        <CardHeader>
+          <CardTitle>{titles[id]}</CardTitle>
+          <CardDescription>Elegí el rol que se le mostrará la primera noche, entre 2 roles posibles.</CardDescription>
+        </CardHeader>
+        <CardContent className="flex flex-col gap-2">
+          {id === "bibliotecario" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!config.none} onChange={(e) => update(id, { none: e.target.checked })} /> Mostrar 0 forasteros</label>}
+          {!config.none && <>
+            {[0, 1].map((i) => <RoleSelect key={i} label={`Jugador ${i === 0 ? "A" : "B"} (por rol real)`} roles={targets.filter((r) => r !== config.targets?.[1 - i])} value={config.targets?.[i]} onChange={(v) => setTarget(i, v)} />)}
+            <RoleSelect label="Rol a mostrar" roles={Object.keys(ROLES).filter((r) => ROLES[r].team === team)} value={config.role} onChange={(v) => update(id, { role: v })} />
+          </>}
+          <Button size="sm" variant="blue" onClick={suggest}><Shuffle /> Sugerir información</Button>
+        </CardContent>
+      </Card>
+    );
+  });
 }
 
 

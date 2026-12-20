@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
-import { byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps } from "./logic.js";
+import { byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData } from "./logic.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -38,6 +38,7 @@ export function initialState(timerMinutes = 5) {
     minionBluffs: [],
     minionBluffMode: "shared",
     minionBluffsByRole: {},
+    firstNightPrep: {},
     isNight: true,
     night: 0,
     day: 0,
@@ -279,7 +280,7 @@ function reducer(state, action) {
       s.isNight = true;
       s.night = 1;
       s.day = 0;
-      s.nights = { 1: { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) } };
+      s.nights = { 1: { step: 0, data: firstNightData(s), lifeStart: lifeSnapshot(s.players) } };
       s.log = [];
       log(s, `🎲 Comienza la partida con ${s.players.length} jugadores.`);
       return s;

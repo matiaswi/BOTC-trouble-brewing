@@ -21,6 +21,25 @@ export const holdersOf = (state, roleId) =>
 /** Rol que el jugador cree tener (el Borracho cree que es su civil). */
 export const believedRole = (p) => (p?.role === "borracho" && p.drunkAs ? p.drunkAs : p?.role);
 
+/** Convierte las elecciones de preparación en jugadores al terminar la asignación. */
+export function firstNightData(state) {
+  const data = {};
+  for (const id of ["bibliotecario", "investigador", "lavandera"]) {
+    const config = state.firstNightPrep?.[id];
+    const receiver = state.players.find((p) => believedRole(p) === id);
+    if (!config || !receiver) continue;
+    if (id === "bibliotecario" && config.none) {
+      data[id] = { none: true };
+      continue;
+    }
+    const targets = (config.targets ?? []).map((role) => state.players.find((p) => p.id !== receiver.id && p.role === role)?.id);
+    if (targets.length === 2 && targets.every(Boolean) && targets[0] !== targets[1] && ROLES[config.role]) {
+      data[id] = { p1: targets[0], p2: targets[1], role: config.role };
+    }
+  }
+  return data;
+}
+
 export const votesNeeded = (state) => Math.ceil(alivePlayers(state).length / 2);
 
 /** Pares de jugadores malvados sentados juntos (ronda circular, vivos o muertos). */
