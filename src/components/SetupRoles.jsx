@@ -2,7 +2,7 @@ import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { ArrowRight, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { ROLES, distribution, rolesOfTeam } from "../data/roles.js";
-import { goodRolesNotInPlay, isGood, pick, shuffle } from "../state/logic.js";
+import { goodRolesNotInPlay, isGood, pick, shuffle, setupPingRoles } from "../state/logic.js";
 import SeatCircle from "./SeatCircle.jsx";
 import { CountPill, PlayerSelect, RoleChip, RoleGrid, RoleSelect, TeamBadge } from "./ui.jsx";
 
@@ -431,21 +431,8 @@ function FirstNightPrep() {
 
   return Object.entries(teams).filter(([id]) => present.has(id)).map(([id, team]) => {
     const config = prep[id] ?? {};
-    const targets = state.bag.filter((r) => r !== id && !(state.drunkToken === id && r === "borracho"));
-    const setTarget = (i, value) => {
-      const next = [...(config.targets ?? [])];
-      next[i] = value;
-      update(id, { targets: next, none: false });
-    };
-    const suggest = () => {
-      const actual = pick(targets.filter((r) => ROLES[r]?.team === team));
-      if (!actual) {
-        if (id === "bibliotecario") update(id, { none: true, targets: [], role: null });
-        return;
-      }
-      const other = pick(targets.filter((r) => r !== actual));
-      update(id, { targets: shuffle([actual, other].filter(Boolean)), role: actual, none: false });
-    };
+    const availableRoles = setupPingRoles(state.bag, team).filter((role) => role !== id);
+    const otherRoles = state.bag.filter((role) => role !== id);
     return (
       <Card key={id} tone="blue">
         <CardHeader>
@@ -455,10 +442,22 @@ function FirstNightPrep() {
         <CardContent className="flex flex-col gap-2">
           {id === "bibliotecario" && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={!!config.none} onChange={(e) => update(id, { none: e.target.checked })} /> Mostrar 0 forasteros</label>}
           {!config.none && <>
-            {[0, 1].map((i) => <RoleSelect key={i} label={`Jugador ${i === 0 ? "A" : "B"} (por rol real)`} roles={targets.filter((r) => r !== config.targets?.[1 - i])} value={config.targets?.[i]} onChange={(v) => setTarget(i, v)} />)}
-            <RoleSelect label="Rol a mostrar" roles={Object.keys(ROLES).filter((r) => ROLES[r].team === team)} value={config.role} onChange={(v) => update(id, { role: v })} />
+            <div className="flex items-end gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+                {"Rol a mostrar " + (id === "lavandera" ? "a la " : "al ") + ROLES[id].name}
+                <RoleSelect label="Rol a mostrar" roles={availableRoles} value={availableRoles.includes(config.role) ? config.role : null} onChange={(v) => update(id, { role: v })} />
+              </label>
+              <Button size="icon" variant="blue" aria-label="Sortear rol a mostrar" disabled={!availableRoles.length} onClick={() => update(id, { role: pick(availableRoles) })}><Shuffle /></Button>
+            </div>
+            <div className="flex items-end gap-2">
+              <label className="flex min-w-0 flex-1 flex-col gap-1 text-sm">
+                El otro rol que será también señalado:
+                <RoleSelect label="El otro rol señalado" roles={otherRoles} value={otherRoles.includes(config.otherRole) ? config.otherRole : null} onChange={(v) => update(id, { otherRole: v })} />
+              </label>
+              <Button size="icon" variant="blue" aria-label="Sortear el otro rol" disabled={!otherRoles.length} onClick={() => update(id, { otherRole: pick(otherRoles) })}><Shuffle /></Button>
+            </div>
+            {config.otherRole && (config.otherRole === config.role || config.otherRole === id) && <p className="text-xs text-ink-muted">Si ambos roles corresponden al mismo jugador, se elegirá otro jugador disponible.</p>}
           </>}
-          <Button size="sm" variant="blue" onClick={suggest}><Shuffle /> Sugerir información</Button>
         </CardContent>
       </Card>
     );

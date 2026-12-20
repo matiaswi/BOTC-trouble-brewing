@@ -21,6 +21,12 @@ export const holdersOf = (state, roleId) =>
 /** Rol que el jugador cree tener (el Borracho cree que es su civil). */
 export const believedRole = (p) => (p?.role === "borracho" && p.drunkAs ? p.drunkAs : p?.role);
 
+/** Opciones del selector de preparación, según los roles de la bolsa. */
+export function setupPingRoles(bag, team) {
+  const inPlay = new Set(bag);
+  return rolesOfTeam(team).filter((role) => inPlay.has(role));
+}
+
 /** Convierte las elecciones de preparación en jugadores al terminar la asignación. */
 export function firstNightData(state) {
   const data = {};
@@ -32,8 +38,19 @@ export function firstNightData(state) {
       data[id] = { none: true };
       continue;
     }
-    const targets = (config.targets ?? []).map((role) => state.players.find((p) => p.id !== receiver.id && p.role === role)?.id);
-    if (targets.length === 2 && targets.every(Boolean) && targets[0] !== targets[1] && ROLES[config.role]) {
+    const team = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" }[id];
+    if (config.role === id || config.otherRole === id || !setupPingRoles(state.bag, team).includes(config.role)) continue;
+    const others = state.players.filter((p) => p.id !== receiver.id);
+    if (config.otherRole && state.bag.includes(config.otherRole)) {
+      const registrationRole = team === "minion" ? "recluso" : "espia";
+      const match = others.find((p) => p.role === config.role) ?? others.find((p) => p.role === registrationRole);
+      const second = others.find((p) => p.id !== match?.id && p.role === config.otherRole) ??
+        others.find((p) => p.id !== match?.id);
+      if (match && second) data[id] = { p1: match.id, p2: second.id, role: config.role };
+      continue;
+    }
+    const targets = (config.targets ?? []).map((role) => others.find((p) => p.role === role)?.id);
+    if (targets.length === 2 && targets.every(Boolean) && targets[0] !== targets[1]) {
       data[id] = { p1: targets[0], p2: targets[1], role: config.role };
     }
   }
