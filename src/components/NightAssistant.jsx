@@ -12,6 +12,7 @@ import {
   fortuneResult,
   inPlay,
   isImpaired,
+  lifeChanges,
   nameOf,
   nightSteps,
   roleName,
@@ -190,7 +191,7 @@ export default function NightAssistant({ setPicker, onShow }) {
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
           {!step.active ? (
-            <Alert tone="info" title="No se despierta">
+            <Alert tone="info" title={step.id === "_rose" ? "Paso omitido" : "No se despierta"}>
               {step.skipReason ?? "Este paso no aplica esta noche."}
             </Alert>
           ) : (
@@ -588,19 +589,50 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       );
     }
 
-    case "_dawn": {
-      const dead = diedThisNight(state, n);
+    case "_rose": {
+      const changes = lifeChanges(state.players, state.nights[n]?.lifeStart);
+      const dead = changes?.died ?? diedThisNight(state, n);
       return (
         <>
-          <Instruction>¡Pedí a todos que abran los ojos!<br /> Y anunciá quién murió. 🌹</Instruction>
-          {n === 1 ? (
-            <Alert tone="success">1ª noche: nadie muere.</Alert>
-          ) : dead.length ? (
-            <Alert tone="danger" title="Murieron esta noche">
-              {dead.map((p) => p.name).join(", ")}
+          {!changes && <Alert tone="warning" title="Sin registro inicial">Se muestran las muertes registradas durante esta noche.</Alert>}
+          {dead.length ? (
+            <>
+              <Alert tone="danger" title="🌹 Jugadores que murieron esta noche:">
+                <ul className="list-disc pl-5">
+                  {dead.map((p) => <li key={p.id}>{p.name}</li>)}
+                </ul>
+              </Alert>
+            </>
+          ) : (
+            <Alert tone="success">Nadie murió esta noche. No hace falta colocar una rosa.</Alert>
+          )}
+        </>
+      );
+    }
+
+    case "_dawn": {
+      const changes = lifeChanges(state.players, state.nights[n]?.lifeStart);
+      const dead = changes?.died ?? diedThisNight(state, n);
+      const revived = changes?.revived ?? [];
+      return (
+        <>
+          <Instruction>¡Pedí a todos que abran los ojos!</Instruction>
+          {!changes && <Alert tone="warning" title="Sin registro inicial">Esta noche comenzó antes de guardar el estado inicial. No se pueden detectar las resurrecciones.</Alert>}
+          {dead.length ? (
+            <Alert tone="danger" title="💀 Murieron esta noche:">
+              <ul className="list-disc pl-5">
+                {dead.map((p) => <li key={p.id}>{p.name}</li>)}
+              </ul>
             </Alert>
           ) : (
             <Alert tone="success">Nadie murió esta noche.</Alert>
+          )}
+          {revived.length > 0 && (
+            <Alert tone="info" title="✨ Revivieron esta noche:">
+              <ul className="list-disc pl-5">
+                {revived.map((p) => <li key={p.id}>{p.name}</li>)}
+              </ul>
+            </Alert>
           )}
         </>
       );
@@ -650,15 +682,13 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
   const resolve = (victimId, text) => {
     if (victimId) dispatch({ type: "KILL", id: victimId, cause: "demonio" });
     patch({ resolved: true, victim: victimId ?? null, text });
+    dispatch({ type: "NIGHT_NEXT_ACTIVE", fromId: "diablillo" });
   };
 
   if (d.resolved) {
     const newImp = d.newDemon ? byId(state, d.newDemon) : null;
     return (
       <>
-        <Alert tone="warning" title="Ataque resuelto">
-          {d.text}
-        </Alert>
         <Button
           size="sm"
           variant="secondary"
@@ -694,6 +724,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
               const nd = newDemon ?? sortedMinions[0]?.id;
               dispatch({ type: "STARPASS", impId: imp.id, newId: nd });
               patch({ resolved: true, victim: imp.id, newDemon: nd, text: `${imp.name} se suicidó. ${nameOf(state, nd)} es el nuevo Diablillo.` });
+              dispatch({ type: "NIGHT_NEXT_ACTIVE", fromId: "diablillo" });
             }}
           >
             Confirmar pase del Diablillo

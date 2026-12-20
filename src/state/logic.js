@@ -129,6 +129,7 @@ const FIRST_NIGHT = [
   "chef",
   "empatica",
   "adivina",
+  "_rose",
   "_dawn",
 ];
 
@@ -143,11 +144,24 @@ const OTHER_NIGHTS = [
   "sepulturero",
   "empatica",
   "adivina",
+  "_rose",
   "_dawn",
 ];
 
 export const diedThisNight = (state, n) =>
   state.players.filter((p) => !p.alive && p.death?.when === "noche" && p.death?.n === n);
+
+/** Estado de vida por identificador, independiente del orden de los asientos. */
+export const lifeSnapshot = (players) =>
+  Object.fromEntries(players.map((p) => [p.id, p.alive]));
+
+export function lifeChanges(players, before, after = lifeSnapshot(players)) {
+  if (!before) return null;
+  return {
+    revived: players.filter((p) => before[p.id] === false && after[p.id] === true),
+    died: players.filter((p) => before[p.id] === true && after[p.id] === false),
+  };
+}
 
 /**
  * Pasos de la noche n. Cada paso: { id, role, holders, title, active, skipReason }.
@@ -165,6 +179,18 @@ export function nightSteps(state, n) {
     }
     if (id === "_dawn") {
       steps.push({ id, title: "Amanecer", icon: "🌅", active: true });
+      continue;
+    }
+    if (id === "_rose") {
+      const changes = lifeChanges(state.players, state.nights?.[n]?.lifeStart);
+      const dead = changes?.died ?? diedThisNight(state, n);
+      steps.push({
+        id,
+        title: "Colocar Rosa",
+        icon: "🌹",
+        active: dead.length > 0,
+        skipReason: dead.length ? null : "Nadie murió esta noche: no hace falta colocar una rosa.",
+      });
       continue;
     }
     if (id === "_minions") {

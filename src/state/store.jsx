@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
-import { byId, isImpaired, teamOf, alivePlayers, shuffle } from "./logic.js";
+import { byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps } from "./logic.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -254,7 +254,7 @@ function reducer(state, action) {
       s.isNight = true;
       s.night = 1;
       s.day = 0;
-      s.nights = { 1: { step: 0, data: {} } };
+      s.nights = { 1: { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) } };
       s.log = [];
       log(s, `🎲 Comienza la partida con ${s.players.length} jugadores.`);
       return s;
@@ -265,7 +265,21 @@ function reducer(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = action.step;
       s.nights[s.night].stepId = action.stepId ?? null;
+      if (action.stepId === "_dawn") {
+        s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
+      }
       return s;
+    case "NIGHT_NEXT_ACTIVE": {
+      const steps = nightSteps(s, s.night);
+      const index = steps.findIndex((step) => step.id === action.fromId);
+      const next = steps.findIndex((step, i) => i > index && step.active);
+      if (index < 0 || next < 0) return state;
+      s.nights[s.night] ??= { step: 0, data: {} };
+      s.nights[s.night].step = next;
+      s.nights[s.night].stepId = steps[next].id;
+      if (steps[next].id === "_dawn") s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
+      return s;
+    }
     case "NIGHT_DATA": {
       s.nights[s.night] ??= { step: 0, data: {} };
       const d = s.nights[s.night].data;
@@ -312,6 +326,8 @@ function reducer(state, action) {
     }
 
     case "START_DAY": {
+      s.nights[s.night] ??= { step: 0, data: {} };
+      s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
       s.isNight = false;
       s.day = s.night;
       s.pendingNewDemon = null;
@@ -334,7 +350,7 @@ function reducer(state, action) {
       }
       s.isNight = true;
       s.night = s.day + 1;
-      s.nights[s.night] ??= { step: 0, data: {} };
+      s.nights[s.night] = { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) };
       s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
       log(s, `🌙 Cae la noche ${s.night}.`);
       return s;
