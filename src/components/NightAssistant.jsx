@@ -190,7 +190,9 @@ export default function NightAssistant({ setPicker, onShow }) {
           )}
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {!step.active ? (
+          {!step.active && step.id === "_rose" ? (
+            <PhaseNotice title="Paso omitido">{step.skipReason}</PhaseNotice>
+          ) : !step.active ? (
             <Alert tone="info" title={step.id === "_rose" ? "Paso omitido" : "No se despierta"}>
               {step.skipReason ?? "Este paso no aplica esta noche."}
             </Alert>
@@ -271,6 +273,15 @@ function RegistrationNote({ state, kinds = ["recluso", "espia"] }) {
 
 function Instruction({ children }) {
   return <p className="text-[15px] leading-snug font-medium">{children}</p>;
+}
+
+function PhaseNotice({ title, children }) {
+  return (
+    <div className="border border-ink bg-paper-sunken p-3 text-ink">
+      {title && <p className="mb-1 font-bold">{title}</p>}
+      {children}
+    </div>
+  );
 }
 
 function ShowButton({ onShow, content, label = "Mostrar al jugador" }) {
@@ -594,17 +605,17 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const dead = changes?.died ?? diedThisNight(state, n);
       return (
         <>
-          {!changes && <Alert tone="warning" title="Sin registro inicial">Se muestran las muertes registradas durante esta noche.</Alert>}
+          {!changes && <PhaseNotice title="Sin registro inicial">Se muestran las muertes registradas durante esta noche.</PhaseNotice>}
           {dead.length ? (
             <>
-              <Alert tone="danger" title="🌹 Jugadores que murieron esta noche:">
+              <PhaseNotice title="🌹 Jugadores que murieron esta noche:">
                 <ul className="list-disc pl-5">
                   {dead.map((p) => <li key={p.id}>{p.name}</li>)}
                 </ul>
-              </Alert>
+              </PhaseNotice>
             </>
           ) : (
-            <Alert tone="success">Nadie murió esta noche. No hace falta colocar una rosa.</Alert>
+            <PhaseNotice>Nadie murió esta noche. No hace falta colocar una rosa.</PhaseNotice>
           )}
         </>
       );
@@ -617,22 +628,22 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>¡Pedí a todos que abran los ojos!</Instruction>
-          {!changes && <Alert tone="warning" title="Sin registro inicial">Esta noche comenzó antes de guardar el estado inicial. No se pueden detectar las resurrecciones.</Alert>}
+          {!changes && <PhaseNotice title="Sin registro inicial">Esta noche comenzó antes de guardar el estado inicial. No se pueden detectar las resurrecciones.</PhaseNotice>}
           {dead.length ? (
-            <Alert tone="danger" title="💀 Murieron esta noche:">
+            <PhaseNotice title="💀 Murieron esta noche:">
               <ul className="list-disc pl-5">
                 {dead.map((p) => <li key={p.id}>{p.name}</li>)}
               </ul>
-            </Alert>
+            </PhaseNotice>
           ) : (
-            <Alert tone="success">Nadie murió esta noche.</Alert>
+            <PhaseNotice>Nadie murió esta noche.</PhaseNotice>
           )}
           {revived.length > 0 && (
-            <Alert tone="info" title="✨ Revivieron esta noche:">
+            <PhaseNotice title="✨ Revivieron esta noche:">
               <ul className="list-disc pl-5">
                 {revived.map((p) => <li key={p.id}>{p.name}</li>)}
               </ul>
-            </Alert>
+            </PhaseNotice>
           )}
         </>
       );
