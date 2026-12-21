@@ -19,7 +19,7 @@ function firstNightPrepComplete(state, id, team) {
   const config = state.firstNightPrep?.[id];
   if (id === "bibliotecario" && !hasOutsiders(state.bag) && config?.none !== false) return true;
   return !!config && config.role !== id && setupPingRoles(state.bag, team).includes(config.role) &&
-    config.otherRole !== id && state.bag.includes(config.otherRole);
+    config.otherRole !== id && config.otherRole !== config.role && state.bag.includes(config.otherRole);
 }
 
 export default function SetupRoles({ settings, onNewGame }) {
@@ -477,7 +477,7 @@ function FirstNightPrep() {
               </label>
               <Button size="icon" variant="blue" aria-label="Sortear el otro rol" disabled={!otherRoles.length} onClick={() => update(id, { otherRole: pick(otherRoles) })}><Shuffle /></Button>
             </div>
-            {config.otherRole && (config.otherRole === config.role || config.otherRole === id) && <p className="text-xs text-ink-muted">Si ambos roles corresponden al mismo jugador, se elegirá otro jugador disponible.</p>}
+            {config.otherRole && (config.otherRole === config.role || config.otherRole === id) && <Alert tone="warning"><span className="text-base font-normal">Ambos roles corresponden al mismo jugador.</span></Alert>}
           </>}
         </CardContent>
       </Card>
