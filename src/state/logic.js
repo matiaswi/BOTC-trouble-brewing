@@ -21,11 +21,13 @@ export const holdersOf = (state, roleId) =>
 /** Rol que el jugador cree tener (el Borracho cree que es su civil). */
 export const believedRole = (p) => (p?.role === "borracho" && p.drunkAs ? p.drunkAs : p?.role);
 
-/** Opciones del selector de preparación, según los roles de la bolsa. */
-export function setupPingRoles(bag, team) {
-  const inPlay = new Set(bag);
-  return rolesOfTeam(team).filter((role) => inPlay.has(role));
-}
+/** Opciones de los selectores de información de la primera noche. */
+export const pingDisplayRoles = (team) => rolesOfTeam(team);
+export const isDrunkPing = (state, id) => state.bag.includes("borracho") && state.drunkToken === id && !state.bag.includes(id);
+export const pingShownRoles = (state, team, id) => pingDisplayRoles(team)
+  .filter((role) => isDrunkPing(state, id) || (role !== id && state.bag.includes(role)));
+export const pingTargetRoles = (state, actor) => state.bag.filter((role) =>
+  role !== actor && !(role === "borracho" && state.drunkToken === actor));
 
 /** Convierte las elecciones de preparación en jugadores al terminar la asignación. */
 export function firstNightData(state) {
@@ -34,24 +36,21 @@ export function firstNightData(state) {
     const config = state.firstNightPrep?.[id];
     const receiver = state.players.find((p) => believedRole(p) === id);
     if (!receiver) continue;
-    if (id === "bibliotecario" && config?.none !== false && !state.bag.some((role) => ROLES[role]?.team === "forastero")) {
+    if (id === "bibliotecario" && !isDrunkPing(state, id) && config?.none !== false && !state.bag.some((role) => ROLES[role]?.team === "forastero")) {
       data[id] = { none: true };
       continue;
     }
     if (!config) continue;
     const team = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" }[id];
-    if (config.role === id || config.otherRole === id || !setupPingRoles(state.bag, team).includes(config.role)) continue;
+    const allowed = pingTargetRoles(state, id);
+    if (!pingShownRoles(state, team, id).includes(config.role)) continue;
+    const drunk = isDrunkPing(state, id);
+    const target1 = drunk ? config.target1 : config.role;
+    const target2 = drunk ? config.target2 : config.otherRole;
+    if (target1 === target2 || !allowed.includes(target1) || !allowed.includes(target2)) continue;
     const others = state.players.filter((p) => p.id !== receiver.id);
-    if (config.otherRole && state.bag.includes(config.otherRole)) {
-      const registrationRole = team === "minion" ? "recluso" : "espia";
-      const match = others.find((p) => p.role === config.role) ?? others.find((p) => p.role === registrationRole);
-      const second = others.find((p) => p.id !== match?.id && p.role === config.otherRole) ??
-        others.find((p) => p.id !== match?.id);
-      if (match && second) data[id] = { p1: match.id, p2: second.id, role: config.role };
-      continue;
-    }
-    const targets = (config.targets ?? []).map((role) => others.find((p) => p.role === role)?.id);
-    if (targets.length === 2 && targets.every(Boolean) && targets[0] !== targets[1]) {
+    const targets = [target1, target2].map((role) => others.find((p) => p.role === role)?.id);
+    if (targets.every(Boolean) && targets[0] !== targets[1]) {
       data[id] = { p1: targets[0], p2: targets[1], role: config.role };
     }
   }

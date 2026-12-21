@@ -2,7 +2,7 @@ import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { ArrowRight, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { ROLES, distribution, rolesOfTeam } from "../data/roles.js";
-import { goodRolesNotInPlay, isGood, pick, shuffle, setupPingRoles } from "../state/logic.js";
+import { goodRolesNotInPlay, isGood, pick, shuffle, isDrunkPing, pingShownRoles, pingTargetRoles } from "../state/logic.js";
 import SeatCircle from "./SeatCircle.jsx";
 import { CountPill, PlayerSelect, RoleChip, RoleGrid, RoleSelect, TeamBadge } from "./ui.jsx";
 
@@ -14,12 +14,16 @@ const STEPS = [
 
 const PING_TEAMS = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" };
 const hasOutsiders = (bag) => bag.some((role) => ROLES[role]?.team === "forastero");
+const hasPingRole = (state, id) => state.bag.includes(id) ||
+  (state.bag.includes("borracho") && state.drunkToken === id);
 
 function firstNightPrepComplete(state, id, team) {
   const config = state.firstNightPrep?.[id];
-  if (id === "bibliotecario" && !hasOutsiders(state.bag) && config?.none !== false) return true;
-  return !!config && config.role !== id && setupPingRoles(state.bag, team).includes(config.role) &&
-    config.otherRole !== id && config.otherRole !== config.role && state.bag.includes(config.otherRole);
+  if (id === "bibliotecario" && !isDrunkPing(state, id) && !hasOutsiders(state.bag) && config?.none !== false) return true;
+  const targets = pingTargetRoles(state, id);
+  if (!config || !pingShownRoles(state, team, id).includes(config.role)) return false;
+  if (!isDrunkPing(state, id)) return targets.includes(config.otherRole) && config.role !== config.otherRole;
+  return targets.includes(config.target1) && targets.includes(config.target2) && config.target1 !== config.target2;
 }
 
 export default function SetupRoles({ settings, onNewGame }) {
@@ -49,7 +53,7 @@ export default function SetupRoles({ settings, onNewGame }) {
     ? minionRoles.some((r) => !validBluffs(state.minionBluffsByRole?.[r]))
     : !validBluffs(state.minionBluffs))) missing.push("los 3 bluffs de cada Minion");
   for (const [id, team] of Object.entries(PING_TEAMS)) {
-    if (state.bag.includes(id) && !firstNightPrepComplete(state, id, team)) missing.push(ROLES[id].name);
+    if (hasPingRole(state, id) && !firstNightPrepComplete(state, id, team)) missing.push(ROLES[id].name);
   }
 
   const canAssign = missing.length === 0;
@@ -432,11 +436,10 @@ function ExtrasStep({ canAssign }) {
 
 function FirstNightPrep() {
   const { state, dispatch } = useStore();
-  const present = new Set(state.bag);
   const titles = {
-    bibliotecario: "📚 Bibliotecario (Info de 1º Noche)",
-    investigador: "🔎 Investigador (Info de 1º Noche)",
-    lavandera: "🧺 Lavandera (Info de 1º Noche)",
+    bibliotecario: "📚 Bibliotecario - Info de 1º Noche",
+    investigador: "🔎 Investigador - Info de 1º Noche",
+    lavandera: "🧺 Lavandera - Info de 1º Noche",
   };
   const roleLabels = {
     bibliotecario: "Elegí un rol de FORASTERO para mostrarle al Bibliotecario:",
@@ -449,35 +452,38 @@ function FirstNightPrep() {
     value: { ...prep, [id]: { ...prep[id], ...patch } },
   });
 
-  return Object.entries(PING_TEAMS).filter(([id]) => present.has(id)).map(([id, team]) => {
+  return Object.entries(PING_TEAMS).filter(([id]) => hasPingRole(state, id)).map(([id, team]) => {
     const config = prep[id] ?? {};
-    const availableRoles = setupPingRoles(state.bag, team).filter((role) => role !== id);
-    const otherRoles = state.bag.filter((role) => role !== id);
-    const canShowZero = id === "bibliotecario" && !hasOutsiders(state.bag);
+    const drunk = isDrunkPing(state, id);
+    const availableRoles = pingShownRoles(state, team, id);
+    const targetRoles = pingTargetRoles(state, id);
+    const selectors = [
+      { key: "role", label: roleLabels[id], roles: availableRoles },
+      ...(drunk ? [
+        { key: "target1", label: "Uno de los roles que será señalado:", roles: targetRoles },
+        { key: "target2", label: "El otro rol que también será señalado:", roles: targetRoles },
+      ] : [{ key: "otherRole", label: "El otro rol que también será señalado:", roles: targetRoles }]),
+    ];
+    const canShowZero = id === "bibliotecario" && !drunk && !hasOutsiders(state.bag);
     const showZero = canShowZero && config.none !== false;
     return (
-      <Card key={id} tone="blue">
+      <Card key={id} tone="blue" style={drunk ? { backgroundColor: "color-mix(in oklab, var(--blue-soft) 90%, white)" } : undefined}>
         <CardHeader>
-          <CardTitle>{titles[id]}</CardTitle>
+          <CardTitle>{drunk ? `${ROLES.borracho.icon} Borracho (${ROLES[id].icon} ${ROLES[id].name}) - Info de 1º Noche` : titles[id]}</CardTitle>
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {canShowZero && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showZero} onChange={(e) => update(id, { none: e.target.checked })} /> Indicarle 0 forasteros</label>}
           {!showZero && <>
-            <div className="flex items-end gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-base text-ink">
-                <span className="text-sm leading-relaxed text-ink-muted">{roleLabels[id]}</span>
-                <RoleSelect label={roleLabels[id]} roles={availableRoles} value={availableRoles.includes(config.role) ? config.role : null} onChange={(v) => update(id, { role: v, none: undefined })} />
-              </label>
-              <Button size="icon" variant="blue" aria-label="Sortear rol a mostrar" disabled={!availableRoles.length} onClick={() => update(id, { role: pick(availableRoles), none: undefined })}><Shuffle /></Button>
-            </div>
-            <div className="flex items-end gap-2">
-              <label className="flex min-w-0 flex-1 flex-col gap-1 text-base text-ink">
-                <span className="text-sm leading-relaxed text-ink-muted">El otro rol que también será señalado:</span>
-                <RoleSelect label="El otro rol señalado" roles={otherRoles} value={otherRoles.includes(config.otherRole) ? config.otherRole : null} onChange={(v) => update(id, { otherRole: v })} />
-              </label>
-              <Button size="icon" variant="blue" aria-label="Sortear el otro rol" disabled={!otherRoles.length} onClick={() => update(id, { otherRole: pick(otherRoles) })}><Shuffle /></Button>
-            </div>
-            {config.otherRole && (config.otherRole === config.role || config.otherRole === id) && <Alert tone="warning"><span className="text-base font-normal">Ambos roles corresponden al mismo jugador.</span></Alert>}
+            {selectors.map(({ key, label, roles }) => (
+              <div key={key} className="flex items-end gap-2">
+                <label className="flex min-w-0 flex-1 flex-col gap-1 text-base text-ink">
+                  <span className="text-sm leading-relaxed text-ink-muted">{label}</span>
+                  <RoleSelect label={label} roles={roles} value={roles.includes(config[key]) ? config[key] : null} onChange={(v) => update(id, { [key]: v })} />
+                </label>
+                <Button size="icon" variant="blue" aria-label={"Sortear: " + label} disabled={!roles.length} onClick={() => update(id, { [key]: pick(roles) })}><Shuffle /></Button>
+              </div>
+            ))}
+            {(drunk ? config.target1 && config.target1 === config.target2 : config.role && config.role === config.otherRole) && <Alert tone="warning"><span className="text-base font-normal">Ambos roles corresponden al mismo jugador.</span></Alert>}
           </>}
         </CardContent>
       </Card>
