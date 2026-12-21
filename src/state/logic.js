@@ -25,7 +25,7 @@ export const believedRole = (p) => (p?.role === "borracho" && p.drunkAs ? p.drun
 export const pingDisplayRoles = (team) => rolesOfTeam(team);
 export const isDrunkPing = (state, id) => state.bag.includes("borracho") && state.drunkToken === id && !state.bag.includes(id);
 export const pingShownRoles = (state, team, id) => pingDisplayRoles(team)
-  .filter((role) => isDrunkPing(state, id) || (role !== id && state.bag.includes(role)));
+  .filter((role) => isDrunkPing(state, id) || state.firstNightPrep?.[id]?.unrestricted || (role !== id && state.bag.includes(role)));
 export const pingTargetRoles = (state, actor) => state.bag.filter((role) =>
   role !== actor && !(role === "borracho" && state.drunkToken === actor));
 
@@ -45,11 +45,21 @@ export function firstNightData(state) {
     const allowed = pingTargetRoles(state, id);
     if (!pingShownRoles(state, team, id).includes(config.role)) continue;
     const drunk = isDrunkPing(state, id);
-    const target1 = drunk ? config.target1 : config.role;
-    const target2 = drunk ? config.target2 : config.otherRole;
-    if (target1 === target2 || !allowed.includes(target1) || !allowed.includes(target2)) continue;
     const others = state.players.filter((p) => p.id !== receiver.id);
-    const targets = [target1, target2].map((role) => others.find((p) => p.role === role)?.id);
+    let targets;
+    if (drunk || config.unrestricted) {
+      if (config.target1 === config.target2 || !allowed.includes(config.target1) || !allowed.includes(config.target2)) continue;
+      targets = [config.target1, config.target2].map((role) => others.find((p) => p.role === role)?.id);
+    } else {
+      if (!allowed.includes(config.otherRole) || config.role === config.otherRole) continue;
+      const second = others.find((p) => p.role === config.otherRole);
+      if (!second) continue;
+      const candidates = others.filter((p) => p.id !== second.id);
+      const registrationRole = team === "minion" ? "recluso" : "espia";
+      const first = candidates.find((p) => p.role === config.role) ??
+        candidates.find((p) => p.role === registrationRole) ?? candidates[0];
+      targets = [first?.id, second.id];
+    }
     if (targets.every(Boolean) && targets[0] !== targets[1]) {
       data[id] = { p1: targets[0], p2: targets[1], role: config.role };
     }

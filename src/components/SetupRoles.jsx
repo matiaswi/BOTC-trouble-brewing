@@ -12,17 +12,25 @@ const STEPS = [
   { id: "assign", label: "Asignar roles" },
 ];
 
+const SETUP_CIVILS = [
+  "lavandera", "adivina", "alcalde", "monje", "bibliotecario", "empatica",
+  "cazador", "soldado", "investigador", "sepulturero", "criador", "virgen", "chef",
+];
+const SETUP_ROLES = [...SETUP_CIVILS, ...Object.keys(ROLES).filter((id) => ROLES[id].team !== "civil")];
+
 const PING_TEAMS = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" };
 const hasOutsiders = (bag) => bag.some((role) => ROLES[role]?.team === "forastero");
 const hasPingRole = (state, id) => state.bag.includes(id) ||
   (state.bag.includes("borracho") && state.drunkToken === id);
+const setupRoleName = (state, role) => role === "borracho" && ROLES[state.drunkToken]
+  ? `Borracho (${ROLES[state.drunkToken].name})` : ROLES[role].name;
 
 function firstNightPrepComplete(state, id, team) {
   const config = state.firstNightPrep?.[id];
   if (id === "bibliotecario" && !isDrunkPing(state, id) && !hasOutsiders(state.bag) && config?.none !== false) return true;
   const targets = pingTargetRoles(state, id);
   if (!config || !pingShownRoles(state, team, id).includes(config.role)) return false;
-  if (!isDrunkPing(state, id)) return targets.includes(config.otherRole) && config.role !== config.otherRole;
+  if (!isDrunkPing(state, id) && !config.unrestricted) return targets.includes(config.otherRole) && config.role !== config.otherRole;
   return targets.includes(config.target1) && targets.includes(config.target2) && config.target1 !== config.target2;
 }
 
@@ -142,6 +150,7 @@ function BagStep() {
         </CardHeader>
         <CardContent>
           <RoleGrid
+            roles={SETUP_ROLES}
             isActive={(r) => state.bag.includes(r)}
             onPick={(r) => dispatch({ type: "BAG_TOGGLE", roleId: r })}
             subFor={(r) => (r === "borracho" && state.drunkToken ? `como ${ROLES[state.drunkToken].name}` : null)}
@@ -422,7 +431,7 @@ function ExtrasStep({ canAssign }) {
           </CardHeader>
           <CardContent className="flex gap-2">
             <div className="flex-1">
-              <RoleSelect label="Falso positivo" roles={redHerringCandidates} value={state.redHerring} onChange={(v) => set("redHerring", v)} />
+              <RoleSelect label="Falso positivo" roles={redHerringCandidates} value={state.redHerring} onChange={(v) => set("redHerring", v)} nameFor={(r) => r === "borracho" && ROLES[state.drunkToken] ? `Borracho (${ROLES[state.drunkToken].name})` : ROLES[r].name} />
             </div>
             <Button size="icon" variant="blue" aria-label="Elegir al azar" disabled={!redHerringCandidates.length} onClick={() => set("redHerring", pick(redHerringCandidates) ?? null)}><Shuffle /></Button>
           </CardContent>
@@ -455,11 +464,12 @@ function FirstNightPrep() {
   return Object.entries(PING_TEAMS).filter(([id]) => hasPingRole(state, id)).map(([id, team]) => {
     const config = prep[id] ?? {};
     const drunk = isDrunkPing(state, id);
+    const explicitTargets = drunk || !!config.unrestricted;
     const availableRoles = pingShownRoles(state, team, id);
     const targetRoles = pingTargetRoles(state, id);
     const selectors = [
-      { key: "role", label: roleLabels[id], roles: availableRoles },
-      ...(drunk ? [
+      { key: "role", label: drunk ? `Elegí un rol de ${team.toUpperCase()} para mostrarle al Borracho (${ROLES[id].name}):` : roleLabels[id], roles: availableRoles },
+      ...(explicitTargets ? [
         { key: "target1", label: "Uno de los roles que será señalado:", roles: targetRoles },
         { key: "target2", label: "El otro rol que también será señalado:", roles: targetRoles },
       ] : [{ key: "otherRole", label: "El otro rol que también será señalado:", roles: targetRoles }]),
@@ -467,9 +477,12 @@ function FirstNightPrep() {
     const canShowZero = id === "bibliotecario" && !drunk && !hasOutsiders(state.bag);
     const showZero = canShowZero && config.none !== false;
     return (
-      <Card key={id} tone="blue" style={drunk ? { backgroundColor: "color-mix(in oklab, var(--blue-soft) 90%, white)" } : undefined}>
-        <CardHeader>
+      <Card key={id} tone="blue" style={drunk ? { backgroundColor: "color-mix(in oklab, var(--blue-soft) 85%, white)" } : undefined}>
+        <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">
           <CardTitle>{drunk ? `${ROLES.borracho.icon} Borracho (${ROLES[id].icon} ${ROLES[id].name}) - Info de 1º Noche` : titles[id]}</CardTitle>
+          {!drunk && <Button size="sm" variant="secondary" className="bg-gray-300 text-gray-900 dark:bg-gray-700 dark:text-gray-100" onClick={() => update(id, { unrestricted: !config.unrestricted, none: false })}>
+            {config.unrestricted ? "Restaurar restricciones" : "Selección libre"}
+          </Button>}
         </CardHeader>
         <CardContent className="flex flex-col gap-2">
           {canShowZero && <label className="flex items-center gap-2 text-sm"><input type="checkbox" checked={showZero} onChange={(e) => update(id, { none: e.target.checked })} /> Indicarle 0 forasteros</label>}
@@ -478,12 +491,12 @@ function FirstNightPrep() {
               <div key={key} className="flex items-end gap-2">
                 <label className="flex min-w-0 flex-1 flex-col gap-1 text-base text-ink">
                   <span className="text-sm leading-relaxed text-ink-muted">{label}</span>
-                  <RoleSelect label={label} roles={roles} value={roles.includes(config[key]) ? config[key] : null} onChange={(v) => update(id, { [key]: v })} />
+                  <RoleSelect label={label} roles={roles} value={roles.includes(config[key]) ? config[key] : null} onChange={(v) => update(id, { [key]: v })} nameFor={key !== "role" ? (r) => setupRoleName(state, r) : undefined} />
                 </label>
                 <Button size="icon" variant="blue" aria-label={"Sortear: " + label} disabled={!roles.length} onClick={() => update(id, { [key]: pick(roles) })}><Shuffle /></Button>
               </div>
             ))}
-            {(drunk ? config.target1 && config.target1 === config.target2 : config.role && config.role === config.otherRole) && <Alert tone="warning"><span className="text-base font-normal">Ambos roles corresponden al mismo jugador.</span></Alert>}
+            {(explicitTargets ? config.target1 && config.target1 === config.target2 : config.role && config.role === config.otherRole) && <Alert tone="warning"><span className="text-base font-normal">Ambos roles corresponden al mismo jugador.</span></Alert>}
           </>}
         </CardContent>
       </Card>
