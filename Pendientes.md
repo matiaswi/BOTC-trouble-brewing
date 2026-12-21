@@ -9,11 +9,8 @@ PASO 2:
 - Ver cómo se muestran los roles que actúan a la noche y los simbolos de alerta.
 
 
-- No permitir hacer click en siguiente y pasar de pantalla hasta que todos los selectores hayan sido completados.
-- Agrandarle apenas el tamaño de letras.
-- Agragar un "dos puntos" (:) luego de "Elegir rol a mostrar a la Lavandera". Lo mismo para los otros 2 roles.
-- Si alguno de estos 3 roles está borracho, también incluirlo en la etapa "3. Preparar roles".
-- Que la casilla "Mostrar 0 forasteros" esté unicamente disponible cuando hay 0 forasteros.
+- Agregar casilla con "Quitar restricciones y seleccionar manualmente".
+- Si alguno de estos 3 roles está borracho, también incluirlo en la etapa "3. Preparar roles". 
 
 
 ULTIMO PASO:

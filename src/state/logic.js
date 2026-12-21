@@ -33,11 +33,12 @@ export function firstNightData(state) {
   for (const id of ["bibliotecario", "investigador", "lavandera"]) {
     const config = state.firstNightPrep?.[id];
     const receiver = state.players.find((p) => believedRole(p) === id);
-    if (!config || !receiver) continue;
-    if (id === "bibliotecario" && config.none) {
+    if (!receiver) continue;
+    if (id === "bibliotecario" && config?.none !== false && !state.bag.some((role) => ROLES[role]?.team === "forastero")) {
       data[id] = { none: true };
       continue;
     }
+    if (!config) continue;
     const team = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" }[id];
     if (config.role === id || config.otherRole === id || !setupPingRoles(state.bag, team).includes(config.role)) continue;
     const others = state.players.filter((p) => p.id !== receiver.id);
