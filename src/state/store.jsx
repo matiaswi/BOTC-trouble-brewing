@@ -245,7 +245,7 @@ function reducer(state, action) {
       p.drunkAs = action.roleId === "borracho" ? s.drunkToken : null;
       const idx = s.players.findIndex((x) => x.id === action.playerId);
       const n = s.players.length;
-      let next = idx;
+      let next = null;
       for (let k = 1; k <= n; k++) {
         const j = (idx + k) % n;
         if (!s.players[j].role) {
@@ -273,6 +273,7 @@ function reducer(state, action) {
           p.drunkAs = p.role === "borracho" ? s.drunkToken : null;
         }
       }
+      if (s.players.every((p) => p.role)) s.assignIndex = null;
       return s;
     }
 

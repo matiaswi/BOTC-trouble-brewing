@@ -225,7 +225,7 @@ function BagStep() {
 
 function AssignStep({ settings }) {
   const { state, dispatch } = useStore();
-  const current = state.players[state.assignIndex] ?? state.players[0];
+  const current = state.assignIndex == null ? null : state.players[state.assignIndex] ?? null;
   const owner = (r) => state.players.find((p) => p.role === r);
   const assigned = state.players.filter((p) => p.role).length;
   const all = assigned === state.players.length;
@@ -257,7 +257,7 @@ function AssignStep({ settings }) {
         <Card tone="lime">
           <CardHeader>
             <CardTitle as="h2">
-              Asiento {state.assignIndex + 1}: {current?.name}
+              {current ? `Asiento ${state.assignIndex + 1}: ${current.name}` : "Seleccioná un jugador"}
             </CardTitle>
             <CardDescription>
               {all
@@ -281,7 +281,7 @@ function AssignStep({ settings }) {
               roles={state.bag}
               colorByTeam={true}
               isActive={(r) => current?.role === r}
-              isDisabled={(r) => owner(r) && owner(r).id !== current?.id}
+              isDisabled={(r) => !current || (owner(r) && owner(r).id !== current.id)}
               onPick={(r) => current && dispatch({ type: "ASSIGN", playerId: current.id, roleId: r })}
               labelFor={(r) => (r === "borracho" && state.drunkToken ? `Borracho (${ROLES[state.drunkToken].name})` : ROLES[r].name)}
               subFor={(r) => (owner(r) ? `✓ ${owner(r).name}` : null)}
