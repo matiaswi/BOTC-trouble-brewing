@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
-import { byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData } from "./logic.js";
+import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData } from "./logic.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -16,6 +16,7 @@ export const newPlayer = (name, id = uid()) => ({
   id,
   name,
   role: null,
+  alignment: null,
   drunkAs: null,
   formerRole: null,
   alive: true,
@@ -456,6 +457,13 @@ function reducer(state, action) {
     }
 
     // ----- Edición de jugadores -----
+    case "SET_ALIGNMENT": {
+      const p = byId(s, action.id);
+      if (p && (action.alignment === "bien" || action.alignment === "mal") && alignmentOf(p) !== action.alignment) {
+        p.alignment = action.alignment;
+      }
+      return s;
+    }
     case "TOGGLE_ALIVE": {
       const p = byId(s, action.id);
       if (!p) return state;

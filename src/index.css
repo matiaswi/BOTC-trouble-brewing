@@ -36,6 +36,35 @@ body {
   touch-action: none;
 }
 
+.alignment-slider {
+  appearance: none;
+  background: transparent;
+  outline: none;
+  margin: 0;
+}
+.alignment-slider::-webkit-slider-runnable-track {
+  height: 36px;
+  background: transparent;
+}
+.alignment-slider::-webkit-slider-thumb {
+  appearance: none;
+  width: 22px;
+  height: 22px;
+  margin-top: 7px;
+  border: 0;
+  background: transparent;
+}
+.alignment-slider::-moz-range-track {
+  height: 36px;
+  background: transparent;
+}
+.alignment-slider::-moz-range-thumb {
+  width: 22px;
+  height: 22px;
+  border: 0;
+  background: transparent;
+}
+
 @keyframes timer-flash {
   50% {
     background: var(--pink);

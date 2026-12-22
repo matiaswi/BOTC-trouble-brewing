@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from "react";
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, cn } from "@streamuilib/react";
 import { ChevronLeft, ChevronRight, Eye, Minus, Plus, Sparkles, Sun, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
-import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
+import { ROLES, TEAM_COLORS } from "../data/roles.js";
 import {
   aliveNeighbors,
   byId,
@@ -11,6 +11,7 @@ import {
   empathCount,
   fortuneResult,
   inPlay,
+  isGood,
   isImpaired,
   lifeChanges,
   minionBluffsFor,
@@ -287,7 +288,7 @@ function NeighborRole({ player }) {
         WebkitBackgroundClip: "text",
         color: "transparent",
       }
-    : { color: role ? (TEAMS[role.team].good ? TEAM_COLORS.bien : TEAM_COLORS.mal) : undefined };
+    : { color: role ? (isGood(player) ? TEAM_COLORS.bien : TEAM_COLORS.mal) : undefined };
   return <b style={style}>{player.name} ({roleName(player.role)})</b>;
 }
 

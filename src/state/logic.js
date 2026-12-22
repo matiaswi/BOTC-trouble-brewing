@@ -1,8 +1,10 @@
 import { ROLES, TEAMS, rolesOfTeam } from "../data/roles.js";
 
 export const teamOf = (p) => (p?.role ? ROLES[p.role].team : null);
-export const isGood = (p) => (p?.role ? TEAMS[teamOf(p)].good : null);
-export const isEvil = (p) => (p?.role ? !TEAMS[teamOf(p)].good : false);
+export const alignmentOf = (p) => p?.alignment === "bien" || p?.alignment === "mal" ? p.alignment :
+  p?.role ? (TEAMS[teamOf(p)].good ? "bien" : "mal") : null;
+export const isGood = (p) => alignmentOf(p) ? alignmentOf(p) === "bien" : null;
+export const isEvil = (p) => alignmentOf(p) === "mal";
 export const isDrunk = (p) => p?.role === "borracho";
 /** Borracho o envenenado: la habilidad no funciona y la info puede ser falsa. */
 export const isImpaired = (p) => !!p && (p.poisoned || isDrunk(p));
