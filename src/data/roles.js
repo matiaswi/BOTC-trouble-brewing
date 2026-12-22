@@ -1,29 +1,39 @@
 // Roles de Roles.pdf (Trouble Brewing, versión del grupo). No hay roles extra.
 
+export const TEAM_COLORS = {
+  civil: "rgb(113, 113, 255)",
+  forastero: "rgb(162, 207, 240)",
+  minion: "rgb(243, 116, 90)",
+  demonio: "rgb(243, 58, 21)",
+};
+
+TEAM_COLORS.bien = TEAM_COLORS.civil;
+TEAM_COLORS.mal = TEAM_COLORS.minion;
+
 export const TEAMS = {
   civil: {
     label: "Civil",
     plural: "Civiles",
     good: true,
-    color: "rgb(113, 113, 255)",
+    color: TEAM_COLORS.civil,
   },
   forastero: {
     label: "Forastero",
     plural: "Forasteros",
     good: true,
-    color: "rgb(162, 207, 240)",
+    color: TEAM_COLORS.forastero,
   },
   minion: {
     label: "Minion",
     plural: "Minions",
     good: false,
-    color: "rgb(243, 116, 90)",
+    color: TEAM_COLORS.minion,
   },
   demonio: {
     label: "Demonio",
     plural: "Demonios",
     good: false,
-    color: "rgb(243, 58, 21)",
+    color: TEAM_COLORS.demonio,
   },
 };
 

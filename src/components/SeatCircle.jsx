@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@streamuilib/react";
-import { ROLES, TEAMS } from "../data/roles.js";
-import { isEvil, isGood } from "../state/logic.js";
+import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
+import { alignmentOf, isEvil, isGood } from "../state/logic.js";
 
 /**
  * Ronda de jugadores en círculo con drag & drop (mouse y táctil).
@@ -197,6 +197,10 @@ const extremeIndices = new Set(
         const role = p.role ? ROLES[p.role] : null;
         const good = isGood(p);
         const evil = isEvil(p);
+        const roleTeam = role ? TEAMS[role.team] : null;
+        const roleAlignment = roleTeam ? (roleTeam.good ? "bien" : "mal") : null;
+        const changedAlignment = colorByTeam && showRoles && roleTeam && alignmentOf(p) !== roleAlignment;
+        const innerColor = roleTeam?.color;
         const isOver = drag?.over === p.id;
         const isExtreme = extremeIndices.has(i);
         const isTop = topIndices.has(i);
@@ -215,17 +219,18 @@ const extremeIndices = new Set(
             onPointerCancel={onPointerCancel}
             onKeyDown={(e) => (e.key === "Enter" || e.key === " ") && (e.preventDefault(), onSeatClick?.(p.id))}
             className={cn(
-              "seat-token absolute flex flex-col items-center justify-center gap-0.5 border border-ink px-1 text-center shadow-brutal-sm outline-none",
+              "seat-token isolate absolute flex flex-col items-center justify-center gap-0.5 border border-ink px-1 text-center shadow-brutal-sm outline-none",
               "transition-[box-shadow,transform,background-color] duration-150 focus-visible:ring-4 focus-visible:ring-blue",
               picking ? "cursor-crosshair" : draggable ? "cursor-grab active:cursor-grabbing" : "cursor-pointer",
               showRoles && good === true && "bg-blue-soft",
               showRoles && evil && "bg-pink-soft",
               (!showRoles || !role) && "bg-paper-raised",
-              !p.alive && "bg-paper-sunken! opacity-70",
+              !p.alive && !changedAlignment && "bg-paper-sunken!",
+              !p.alive && "opacity-70",
               dragging && "z-50 scale-110 shadow-brutal-lg",
               isOver && "ring-4 ring-lime",
-              hl && "ring-8 ring-lime",
-              sel && "ring-2 ring-lime"
+              hl && "ring-13 ring-lime", 
+              sel && "ring-7 ring-green-300 ring-offset-1 ring-offset-black",
             )}
             style={{
               left: c.x - (token * 1.5) / 2,
@@ -236,11 +241,12 @@ const extremeIndices = new Set(
               zIndex: i === 0 ? 2 : i === 1 ? 1 : undefined,
               transition: dragging ? "none" : undefined,
               backgroundColor:
-                colorByTeam && showRoles && role && p.alive
+                changedAlignment ? TEAM_COLORS[alignmentOf(p)] : colorByTeam && showRoles && role && p.alive
                   ? TEAMS[role.team].color
                   : undefined,
             }}
           >
+            {changedAlignment && <span aria-hidden className="pointer-events-none absolute inset-0 -z-10 m-auto rounded-md" style={{ width: "80%", height: "72%", backgroundColor: innerColor }} />}
             {state.phase !== "game" && (
               <span className="absolute -top-2.5 -left-2.5 grid size-6 place-items-center rounded-full border border-ink bg-paper-raised text-[11px] font-bold">
                 {i + 1}

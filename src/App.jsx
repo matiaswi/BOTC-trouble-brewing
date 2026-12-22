@@ -11,7 +11,7 @@ import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
 import GrimoireList from "./components/GrimoireList.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
 import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
-import { ROLES, TEAMS } from "./data/roles.js";
+import { ROLES, TEAM_COLORS } from "./data/roles.js";
 
 export default function App() {
   const { state } = useStore();
@@ -252,10 +252,10 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
             </div>
             {!settings.hideRoles && (
               <div className="mt-1 flex gap-1.5">
-                <Badge style={{ backgroundColor: TEAMS.civil.color, color: "#171717" }}>
+                <Badge style={{ backgroundColor: TEAM_COLORS.bien, color: "#171717" }}>
                   Bien {alive.length - evilAlive}
                 </Badge>
-                <Badge style={{ backgroundColor: TEAMS.minion.color, color: "#171717" }}>
+                <Badge style={{ backgroundColor: TEAM_COLORS.mal, color: "#171717" }}>
                   Mal {evilAlive}
                 </Badge>
               </div>

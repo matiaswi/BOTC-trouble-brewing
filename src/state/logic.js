@@ -1,8 +1,10 @@
 import { ROLES, TEAMS, rolesOfTeam } from "../data/roles.js";
 
 export const teamOf = (p) => (p?.role ? ROLES[p.role].team : null);
-export const isGood = (p) => (p?.role ? TEAMS[teamOf(p)].good : null);
-export const isEvil = (p) => (p?.role ? !TEAMS[teamOf(p)].good : false);
+export const alignmentOf = (p) => p?.alignment === "bien" || p?.alignment === "mal" ? p.alignment :
+  p?.role ? (TEAMS[teamOf(p)].good ? "bien" : "mal") : null;
+export const isGood = (p) => alignmentOf(p) ? alignmentOf(p) === "bien" : null;
+export const isEvil = (p) => alignmentOf(p) === "mal";
 export const isDrunk = (p) => p?.role === "borracho";
 /** Borracho o envenenado: la habilidad no funciona y la info puede ser falsa. */
 export const isImpaired = (p) => !!p && (p.poisoned || isDrunk(p));
@@ -20,6 +22,55 @@ export const holdersOf = (state, roleId) =>
 
 /** Rol que el jugador cree tener (el Borracho cree que es su civil). */
 export const believedRole = (p) => (p?.role === "borracho" && p.drunkAs ? p.drunkAs : p?.role);
+
+/** Opciones de los selectores de información de la primera noche. */
+export const pingDisplayRoles = (team) => rolesOfTeam(team);
+export const isDrunkPing = (state, id) => state.bag.includes("borracho") && state.drunkToken === id && !state.bag.includes(id);
+export const pingShownRoles = (state, team, id) => pingDisplayRoles(team)
+  .filter((role) => isDrunkPing(state, id) || state.firstNightPrep?.[id]?.unrestricted || (role !== id && state.bag.includes(role)));
+export const pingTargetRoles = (state, actor) => state.bag.filter((role) =>
+  role !== actor && !(role === "borracho" && state.drunkToken === actor));
+
+/** Convierte las elecciones de preparación en jugadores al terminar la asignación. */
+export function firstNightData(state) {
+  const data = {};
+  for (const id of ["bibliotecario", "investigador", "lavandera"]) {
+    const config = state.firstNightPrep?.[id];
+    const receiver = state.players.find((p) => believedRole(p) === id);
+    if (!receiver) continue;
+    const noOutsiders = !state.bag.some((role) => ROLES[role]?.team === "forastero");
+    if (id === "bibliotecario" &&
+      (((isDrunkPing(state, id) || config?.unrestricted) && config?.none === true) ||
+        (!isDrunkPing(state, id) && noOutsiders && config?.none !== false))) {
+      data[id] = { none: true };
+      continue;
+    }
+    if (!config) continue;
+    const team = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" }[id];
+    const allowed = pingTargetRoles(state, id);
+    if (!pingShownRoles(state, team, id).includes(config.role)) continue;
+    const drunk = isDrunkPing(state, id);
+    const others = state.players.filter((p) => p.id !== receiver.id);
+    let targets;
+    if (drunk || config.unrestricted) {
+      if (config.target1 === config.target2 || !allowed.includes(config.target1) || !allowed.includes(config.target2)) continue;
+      targets = [config.target1, config.target2].map((role) => others.find((p) => p.role === role)?.id);
+    } else {
+      if (!allowed.includes(config.otherRole) || config.role === config.otherRole) continue;
+      const second = others.find((p) => p.role === config.otherRole);
+      if (!second) continue;
+      const candidates = others.filter((p) => p.id !== second.id);
+      const registrationRole = team === "minion" ? "recluso" : "espia";
+      const first = candidates.find((p) => p.role === config.role) ??
+        candidates.find((p) => p.role === registrationRole) ?? candidates[0];
+      targets = [first?.id, second.id];
+    }
+    if (targets.every(Boolean) && targets[0] !== targets[1]) {
+      data[id] = { p1: targets[0], p2: targets[1], role: config.role };
+    }
+  }
+  return data;
+}
 
 export const votesNeeded = (state) => Math.ceil(alivePlayers(state).length / 2);
 
@@ -84,6 +135,14 @@ export const shuffle = (arr) => {
 };
 export const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
 
+export const minionBluffsFor = (state, roleId) =>
+  (state.minionBluffMode === "individual" ? state.minionBluffsByRole?.[roleId] ?? [] : state.minionBluffs ?? []).filter(Boolean);
+
+export function sameBluffs(a, b) {
+  return a.length === 3 && b.length === 3 && new Set(a).size === 3 &&
+    new Set(b).size === 3 && a.every((role) => b.includes(role));
+}
+
 /** Roles buenos que no están en la bolsa ni como falso rol del Borracho. */
 export function goodRolesNotInPlay(state) {
   const used = new Set([...state.bag, state.drunkToken].filter(Boolean));
@@ -129,6 +188,7 @@ const FIRST_NIGHT = [
   "chef",
   "empatica",
   "adivina",
+  "_rose",
   "_dawn",
 ];
 
@@ -143,11 +203,24 @@ const OTHER_NIGHTS = [
   "sepulturero",
   "empatica",
   "adivina",
+  "_rose",
   "_dawn",
 ];
 
 export const diedThisNight = (state, n) =>
   state.players.filter((p) => !p.alive && p.death?.when === "noche" && p.death?.n === n);
+
+/** Estado de vida por identificador, independiente del orden de los asientos. */
+export const lifeSnapshot = (players) =>
+  Object.fromEntries(players.map((p) => [p.id, p.alive]));
+
+export function lifeChanges(players, before, after = lifeSnapshot(players)) {
+  if (!before) return null;
+  return {
+    revived: players.filter((p) => before[p.id] === false && after[p.id] === true),
+    died: players.filter((p) => before[p.id] === true && after[p.id] === false),
+  };
+}
 
 /**
  * Pasos de la noche n. Cada paso: { id, role, holders, title, active, skipReason }.
@@ -165,6 +238,18 @@ export function nightSteps(state, n) {
     }
     if (id === "_dawn") {
       steps.push({ id, title: "Amanecer", icon: "🌅", active: true });
+      continue;
+    }
+    if (id === "_rose") {
+      const changes = lifeChanges(state.players, state.nights?.[n]?.lifeStart);
+      const dead = changes?.died ?? diedThisNight(state, n);
+      steps.push({
+        id,
+        title: "Colocar Rosa",
+        icon: "🌹",
+        active: dead.length > 0,
+        skipReason: dead.length ? null : "Nadie murió esta noche: no hace falta colocar una rosa.",
+      });
       continue;
     }
     if (id === "_minions") {
@@ -208,6 +293,7 @@ export function nightSteps(state, n) {
 
     if (id === "_newdemon") {
       if (!state.pendingNewDemon) continue;
+      if (state.roleChanges?.some((c) => c.night === n && c.playerId === state.pendingNewDemon && c.roleId === "diablillo")) continue;
       steps.push({
         id,
         title: "Nuevo Demonio",
@@ -249,7 +335,43 @@ export function nightSteps(state, n) {
       skipReason,
     });
   }
-  return steps;
+  const duskPlayers = new Set();
+  const changes = (state.roleChanges ?? []).filter((c) => {
+    if (c.night !== n) return false;
+    if (c.afterStepId !== "_dusk") return true;
+    if (duskPlayers.has(c.playerId)) return false;
+    duskPlayers.add(c.playerId);
+    return true;
+  });
+  const inserted = new Set();
+  const result = [];
+  const append = (step) => {
+    result.push(step);
+    for (const change of changes) {
+      if (change.afterStepId !== step.id || inserted.has(change.id)) continue;
+      inserted.add(change.id);
+      append({
+        id: `_rolechange_${change.id}`, title: "Cambio de Rol", icon: "🔄",
+        holders: [change.playerId], active: true, roleChange: change,
+      });
+    }
+  };
+  for (const step of steps) {
+    for (const change of changes) {
+      const anchor = order.indexOf(change.afterStepId);
+      const position = order.indexOf(step.id);
+      // Si el rol de origen desapareció, conservar su posición en el orden nocturno.
+      if (!inserted.has(change.id) && anchor >= 0 && position > anchor) {
+        inserted.add(change.id);
+        append({
+          id: `_rolechange_${change.id}`, title: "Cambio de Rol", icon: "🔄",
+          holders: [change.playerId], active: true, roleChange: change,
+        });
+      }
+    }
+    append(step);
+  }
+  return result;
 }
 
 /** Condiciones de victoria derivadas del estado (además de las que disparan alertas). */

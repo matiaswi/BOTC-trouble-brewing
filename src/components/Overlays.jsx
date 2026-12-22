@@ -1,8 +1,8 @@
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { Alert, Badge, Button, Dialog, Input, Switch, Textarea } from "@streamuilib/react";
 import { useStore } from "../state/store.jsx";
-import { ROLES, rolesOfTeam, TEAMS } from "../data/roles.js";
-import { byId, isEvil, isGood } from "../state/logic.js";
+import { ROLES, rolesOfTeam, TEAM_COLORS } from "../data/roles.js";
+import { alignmentOf, byId, inPlay, isEvil, isGood } from "../state/logic.js";
 import { RoleSelect, TeamBadge } from "./ui.jsx";
 
 /** Pantalla completa con letra grande para mostrarle info a un jugador de noche. */
@@ -75,6 +75,7 @@ export function AlertsDialog() {
 /** Ficha de un jugador: rol, estados y notas. */
 export function PlayerDialog({ playerId, onClose }) {
   const { state, dispatch } = useStore();
+  const alignmentPointer = useRef(null);
   const p = byId(state, playerId);
   if (!p) return null;
   const seat = state.players.indexOf(p) + 1;
@@ -87,7 +88,7 @@ export function PlayerDialog({ playerId, onClose }) {
         <div className="flex flex-wrap items-center gap-2">
           {role && <TeamBadge team={role.team} />}
           {role && (
-            <Badge style={{ backgroundColor: isEvil(p) ? TEAMS.minion.color : TEAMS.civil.color }}>
+            <Badge style={{ backgroundColor: isEvil(p) ? TEAM_COLORS.mal : TEAM_COLORS.bien }}>
               {isEvil(p) ? "Equipo del Mal" : "Equipo del Bien"}
             </Badge>
           )}
@@ -114,6 +115,35 @@ export function PlayerDialog({ playerId, onClose }) {
         </div>
 
         <div className="flex flex-col gap-3">
+          <div className="flex items-center justify-between gap-3">
+            <span id="player-alignment" className="text-lg font-semibold">🎭 Alineación</span>
+            <div className="relative h-10 w-44 overflow-hidden rounded-full border-2 border-ink focus-within:ring-2 focus-within:ring-ink">
+              <div aria-hidden className="pointer-events-none absolute inset-0 flex text-sm font-semibold">
+                {[["bien", "BIEN"], ["mal", "MAL"]].map(([value, label]) => {
+                  const selected = alignmentOf(p) === value;
+                  return <span key={value} className="flex flex-1 items-center justify-center transition-colors"
+                    style={{ backgroundColor: selected ? TEAM_COLORS[value] : `color-mix(in oklab, ${TEAM_COLORS[value]} 30%, var(--paper-raised))`, color: selected ? "#171717" : "var(--ink)" }}>
+                    {label}
+                  </span>;
+                })}
+              </div>
+              <input type="range" min="0" max="1" step="1" className="alignment-slider absolute inset-0 h-full w-full cursor-pointer"
+                aria-labelledby="player-alignment" aria-valuetext={alignmentOf(p) === "mal" ? "MAL" : "BIEN"}
+                value={alignmentOf(p) === "mal" ? 1 : 0}
+                onPointerDown={(e) => { alignmentPointer.current = { x: e.clientX, alignment: alignmentOf(p), moved: false }; }}
+                onPointerMove={(e) => {
+                  if (alignmentPointer.current && Math.abs(e.clientX - alignmentPointer.current.x) > 5) alignmentPointer.current.moved = true;
+                }}
+                onClick={(e) => {
+                  const pointer = alignmentPointer.current;
+                  if (e.detail && pointer && !pointer.moved) {
+                    dispatch({ type: "SET_ALIGNMENT", id: p.id, alignment: pointer.alignment === "mal" ? "bien" : "mal" });
+                  }
+                  alignmentPointer.current = null;
+                }}
+                onChange={(e) => dispatch({ type: "SET_ALIGNMENT", id: p.id, alignment: e.target.value === "1" ? "mal" : "bien" })} />
+            </div>
+          </div>
           <Toggle
             id="sw-alive"
             label="🟢 Vivo"
@@ -128,7 +158,7 @@ export function PlayerDialog({ playerId, onClose }) {
             onChange={() => dispatch({ type: "TOGGLE_POISON", id: p.id })}
           />
 
-          {isGood(p) && (
+          {isGood(p) && inPlay(state, "adivina") && (
             <Toggle
               id="sw-rh"
               label="🔮 Falso positivo de la Adivina"
