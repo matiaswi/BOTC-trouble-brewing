@@ -309,14 +309,14 @@ function ShowButton({ onShow, content, label = "Mostrar al jugador" }) {
   );
 }
 
-function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter }) {
+function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false }) {
   const active = slot === k;
   return (
     <div className={cn("flex items-center gap-2 border p-1.5", active ? "border-ink bg-lime-soft" : "border-transparent")}>
       <button type="button" onClick={() => setSlot(k)} className="w-24 shrink-0 cursor-pointer text-left text-sm font-bold">
         {label} {active && <span className="text-xs font-normal">(tocá la ronda)</span>}
       </button>
-      <PlayerSelect state={state} label={label} value={d[k]} onChange={(v) => v && choose(k, v)} filter={filter} className="flex-1" />
+      <PlayerSelect state={state} label={label} value={d[k]} onChange={(v) => v && choose(k, v)} filter={filter} className="flex-1" showRole={showRole} />
     </div>
   );
 }
@@ -611,14 +611,16 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const receiver = alive[0];
       const noneLib = step.id === "bibliotecario" && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver?.id) && !d.role;
       const roles = Object.keys(ROLES).filter((r) => ROLES[r].team === team);
+      const showZero = step.id === "bibliotecario" && (noneLib || d.none);
       return (
         <>
           <Instruction>
-            Despertá al {ROLES[step.id].name}.
+            Despertá {step.id === "lavandera" ? "a la" : "al"} {ROLES[step.id].name} y mostrale la carta:<br />
+            <b>{showZero ? "0 Forasteros" : d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—"}</b>.
           </Instruction>
           {noneLib && <Alert tone="info">No hay forasteros en juego: mostrale <b>0</b>.</Alert>}
-          <SlotPicker {...sp} label="Jugador A" k="p1" filter={(p) => p.id !== receiver?.id} />
-          <SlotPicker {...sp} label="Jugador B" k="p2" filter={(p) => p.id !== receiver?.id} />
+          <SlotPicker {...sp} label="Jugador A" k="p1" showRole filter={(p) => p.id !== receiver?.id} />
+          <SlotPicker {...sp} label="Jugador B" k="p2" showRole filter={(p) => p.id !== receiver?.id} />
           <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} />
           <ShowButton
             onShow={onShow}

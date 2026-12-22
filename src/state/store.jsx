@@ -380,7 +380,7 @@ function reducer(state, action) {
       s.night = s.day + 1;
       s.nights[s.night] = { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) };
       s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
-      log(s, `🌙 Cae la noche ${s.night}.`);
+      log(s, `🌙 Comienza la noche ${s.night}.`);
       return s;
     }
     case "RESUME_NIGHT":

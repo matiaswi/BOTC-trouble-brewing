@@ -29,19 +29,19 @@ export function RoleChip({ roleId, className, showTeam = false }) {
   );
 }
 
-export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false }) {
+export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false, selectClassName }) {
   return (
     <Select
       aria-label={label}
       value={value ?? ""}
       onChange={(e) => onChange(e.target.value || null)}
       frameClassName={className}
-      className="h-10"
+      className={cn("h-10", selectClassName)}
     >
       <option value="">{placeholder}</option>
       {state.players.filter(filter).map((p) => (
         <option key={p.id} value={p.id}>
-          {p.name}{showRole && p.role ? ` - (${ROLES[p.role]?.name ?? p.role})` : ""}
+          {p.name}{showRole && p.role ? ` (${ROLES[p.role]?.name ?? p.role})` : ""}
           {p.alive ? "" : " 💀"}
         </option>
       ))}
