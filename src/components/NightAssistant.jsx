@@ -611,22 +611,15 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const receiver = alive[0];
       const noneLib = step.id === "bibliotecario" && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver?.id) && !d.role;
       const roles = Object.keys(ROLES).filter((r) => ROLES[r].team === team);
-      const label = { civil: "CIVIL", forastero: "FORASTERO", minion: "MINION" }[team];
       return (
         <>
           <Instruction>
-            Despertá al {ROLES[step.id].name}. Señalale 2 jugadores y mostrale la ficha de un {label}: uno de los dos lo tiene.
+            Despertá al {ROLES[step.id].name}.
           </Instruction>
           {noneLib && <Alert tone="info">No hay forasteros en juego: mostrale <b>0</b>.</Alert>}
           <SlotPicker {...sp} label="Jugador A" k="p1" filter={(p) => p.id !== receiver?.id} />
           <SlotPicker {...sp} label="Jugador B" k="p2" filter={(p) => p.id !== receiver?.id} />
           <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} />
-          {(d.p1 || d.p2) && (
-            <p className="text-xs text-ink-muted">
-              Reales: {[d.p1, d.p2].filter(Boolean).map((id) => `${nameOf(state, id)} = ${roleName(byId(state, id)?.role)}`).join(" · ")}
-              {d.fake && " · (sugerencia falsa)"}
-            </p>
-          )}
           <ShowButton
             onShow={onShow}
             content={
