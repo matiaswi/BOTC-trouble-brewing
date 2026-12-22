@@ -224,8 +224,8 @@ const extremeIndices = new Set(
               !p.alive && "bg-paper-sunken! opacity-70",
               dragging && "z-50 scale-110 shadow-brutal-lg",
               isOver && "ring-4 ring-lime",
-              hl && "ring-8 ring-lime",
-              sel && "ring-2 ring-lime"
+              hl && "ring-13 ring-lime", 
+              sel && "ring-7 ring-green-300 ring-offset-1 ring-offset-black",
             )}
             style={{
               left: c.x - (token * 1.5) / 2,
