@@ -27,7 +27,9 @@ const setupRoleName = (state, role) => role === "borracho" && ROLES[state.drunkT
 
 function firstNightPrepComplete(state, id, team) {
   const config = state.firstNightPrep?.[id];
-  if (id === "bibliotecario" && !isDrunkPing(state, id) && !hasOutsiders(state.bag) && config?.none !== false) return true;
+  if (id === "bibliotecario" &&
+    (((isDrunkPing(state, id) || config?.unrestricted) && config?.none === true) ||
+      (!isDrunkPing(state, id) && !hasOutsiders(state.bag) && config?.none !== false))) return true;
   const targets = pingTargetRoles(state, id);
   if (!config || !pingShownRoles(state, team, id).includes(config.role)) return false;
   if (!isDrunkPing(state, id) && !config.unrestricted) return targets.includes(config.otherRole) && config.role !== config.otherRole;
@@ -474,8 +476,8 @@ function FirstNightPrep() {
         { key: "target2", label: "El otro rol que también será señalado:", roles: targetRoles },
       ] : [{ key: "otherRole", label: "El otro rol que también será señalado:", roles: targetRoles }]),
     ];
-    const canShowZero = id === "bibliotecario" && !drunk && !hasOutsiders(state.bag);
-    const showZero = canShowZero && config.none !== false;
+    const canShowZero = id === "bibliotecario" && (drunk || !hasOutsiders(state.bag) || config.unrestricted);
+    const showZero = canShowZero && (config.none === true || (!drunk && !hasOutsiders(state.bag) && config.none !== false));
     return (
       <Card key={id} tone="blue" style={drunk ? { backgroundColor: "color-mix(in oklab, var(--blue-soft) 85%, white)" } : undefined}>
         <CardHeader className="flex flex-row flex-wrap items-center justify-between gap-2">

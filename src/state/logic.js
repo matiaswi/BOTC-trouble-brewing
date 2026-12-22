@@ -36,7 +36,10 @@ export function firstNightData(state) {
     const config = state.firstNightPrep?.[id];
     const receiver = state.players.find((p) => believedRole(p) === id);
     if (!receiver) continue;
-    if (id === "bibliotecario" && !isDrunkPing(state, id) && config?.none !== false && !state.bag.some((role) => ROLES[role]?.team === "forastero")) {
+    const noOutsiders = !state.bag.some((role) => ROLES[role]?.team === "forastero");
+    if (id === "bibliotecario" &&
+      (((isDrunkPing(state, id) || config?.unrestricted) && config?.none === true) ||
+        (!isDrunkPing(state, id) && noOutsiders && config?.none !== false))) {
       data[id] = { none: true };
       continue;
     }

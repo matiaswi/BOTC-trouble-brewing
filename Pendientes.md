@@ -6,7 +6,7 @@
 PASO 2:
 - Ver cómo se muestra cuando el Demonio ataca al Alcalde.
 - Ver cómo se muestran los roles que actúan a la noche y los simbolos de alerta.
-- Que al hacer click en "Seleccion libre" en el Bibliotecario, aparezca el botón para tildar "Indicarle 0 forasteros".
+- Que cuando un jugador es señalado durante la noche, se pongo un poco más grueso el borde y de color naranja o rojo.
  
 
 ULTIMO PASO:
