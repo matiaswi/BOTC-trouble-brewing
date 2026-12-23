@@ -114,6 +114,14 @@ export function empathCount(state, id) {
   return aliveNeighbors(state, id).filter(isEvil).length;
 }
 
+/** Cantidades posibles si el Recluso o el Espía se registran como Bien o Mal. */
+export function empathResults(state, id) {
+  const neighbors = aliveNeighbors(state, id);
+  const flexible = neighbors.filter((p) => p.role === "recluso" || p.role === "espia").length;
+  const fixed = neighbors.filter((p) => p.role !== "recluso" && p.role !== "espia" && isEvil(p)).length;
+  return Array.from({ length: flexible + 1 }, (_, i) => fixed + i);
+}
+
 export function fortuneResult(state, ids) {
   const isPositive = (id) => {
     const p = byId(state, id);

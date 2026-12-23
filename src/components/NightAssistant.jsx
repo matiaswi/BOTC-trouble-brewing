@@ -8,7 +8,7 @@ import {
   byId,
   chefPairs,
   diedThisNight,
-  empathCount,
+  empathResults,
   fortuneResult,
   inPlay,
   isGood,
@@ -537,6 +537,9 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
                     ))}
                   </ul>
                 </div>
+                <p className="self-start border border-ink bg-pink px-2 py-1 text-sm text-on-bright">
+                  <b>Resultado calculado:</b> <b>{empathResults(state, p.id).join(" / ")}</b>
+                </p>
               </div>
             );
           })}
