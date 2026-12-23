@@ -309,10 +309,10 @@ function ShowButton({ onShow, content, label = "Mostrar al jugador" }) {
   );
 }
 
-function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false }) {
+function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false, highlight = true }) {
   const active = slot === k;
   return (
-    <div className={cn("flex items-center gap-2 border p-1.5", active ? "border-ink bg-lime-soft" : "border-transparent")}>
+    <div className={cn("flex items-center gap-2", highlight && "border p-1.5", highlight && (active ? "border-ink bg-pink text-on-bright" : "border-transparent"))}>
       <button type="button" onClick={() => setSlot(k)} className="w-24 shrink-0 cursor-pointer text-left text-sm font-bold">
         {label} {active && <span className="text-xs font-normal">(tocá la ronda)</span>}
       </button>
@@ -550,6 +550,9 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>Despertá a la Adivina.</Instruction>
+          <SlotPicker {...sp} label="Jugador A" k="p1" showRole highlight={false} alwaysPrompt />
+          <SlotPicker {...sp} label="Jugador B" k="p2" showRole highlight={false} alwaysPrompt />
+            {real !== null && <p className="text-sm">Resultado calculado: <b>{real}</b></p>}
           {redHerringPlayers.length > 0 && (
             <div className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
               <div className="text-sm">
@@ -616,12 +619,15 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>
             Despertá {step.id === "lavandera" ? "a la" : "al"} {ROLES[step.id].name} y mostrale la carta:<br />
-            <b>{showZero ? "0 Forasteros" : d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—"}</b>.
+                <b className="mt-1 inline-block border border-ink bg-pink px-2 py-0.5 text-on-bright">{showZero ? "0 Forasteros" : d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—"}</b>
           </Instruction>
           {noneLib && <Alert tone="info">No hay forasteros en juego: mostrale <b>0</b>.</Alert>}
-          <SlotPicker {...sp} label="Jugador A" k="p1" showRole filter={(p) => p.id !== receiver?.id} />
-          <SlotPicker {...sp} label="Jugador B" k="p2" showRole filter={(p) => p.id !== receiver?.id} />
-          <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} />
+          <SlotPicker {...sp} label="Jugador A" k="p1" showRole highlight={false} filter={(p) => p.id !== receiver?.id} />
+          <SlotPicker {...sp} label="Jugador B" k="p2" showRole highlight={false} filter={(p) => p.id !== receiver?.id} />
+            <div className="flex items-center gap-2">
+              <span className="w-24 shrink-0 text-sm font-bold">Rol a mostrar</span>
+              <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} className="flex-1" />
+            </div>
           <ShowButton
             onShow={onShow}
             content={
