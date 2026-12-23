@@ -5,7 +5,6 @@
 SIGUIENTE PASO:
 - Ver cómo se muestra cuando el Demonio ataca al Alcalde.
 - Ver cómo se muestran los roles que actúan a la noche y los simbolos de alerta.   
-- En la ronda, durante la Noche 1, cuando se despierta Investigador/Lavandera/Bibliotecario trazar 2 flechas desde la tarjeta de ese rol hacia las 2 tarjetas de los roles que deben ser señalados. Las flechas hacerlas de un espesor liviano, y del color ring-green-300. Que no sean flechas completamente rectas, sino que tengan una curvatura para darle un aspecto estético y bonito. 
 
 
 ULTIMO PASO:

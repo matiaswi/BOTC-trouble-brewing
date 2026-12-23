@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "@streamuilib/react";
 import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
 import { alignmentOf, isEvil, isGood } from "../state/logic.js";
@@ -18,12 +18,14 @@ export default function SeatCircle({
   highlight = [],
   selected = {},
   marks = {},
+  arrows = [],
   picking = false,
   draggable = true,
   children,
 }) {
   const players = state.players;
   const box = useRef(null);
+  const arrowMarker = `seat-arrow-${useId().replace(/[^a-zA-Z0-9_-]/g, "")}`;
   const [size, setSize] = useState(500);
   const [height, setHeight] = useState(400);
   const [drag, setDrag] = useState(null); // {id, x, y, over}
@@ -68,6 +70,66 @@ export default function SeatCircle({
     y: centerY + radiusY * Math.sin(a),
   };
 };
+
+  // Intersección del segmento hacia el control de la curva con el borde de la tarjeta.
+  const edgeToward = (center, point, padding = 3) => {
+    const dx = point.x - center.x;
+    const dy = point.y - center.y;
+    const scale = Math.min(
+      dx ? (token * 0.75 + padding) / Math.abs(dx) : Infinity,
+      dy ? (token * 0.375 + padding) / Math.abs(dy) : Infinity,
+    );
+    return Number.isFinite(scale) ? { x: center.x + dx * scale, y: center.y + dy * scale } : center;
+  };
+
+  const besideModerator = (index) => players.length > 1 && (index === 0 || index === players.length - 1);
+
+  const arrowPaths = arrows.flatMap(({ from, to }, i) => {
+    const fromIndex = players.findIndex((p) => p.id === from);
+    const toIndex = players.findIndex((p) => p.id === to);
+    if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return [];
+    const a = centerOf(fromIndex);
+    const b = centerOf(toIndex);
+    const center = { x: centerX, y: centerY };
+    const start = edgeToward(a, center);
+    const end = edgeToward(b, center, besideModerator(toIndex) ? 28 : 16);
+    const dx = end.x - start.x;
+    const dy = end.y - start.y;
+    const distance = Math.hypot(dx, dy);
+    if (!distance) return [];
+    const normal = { x: -dy / distance, y: dx / distance };
+    const obstacles = players.flatMap((_, index) =>
+      index === fromIndex || index === toIndex ? [] : [centerOf(index)]
+    );
+    let best = null;
+    // Probar curvas que entran hacia el centro y penalizar las que cruzan otras tarjetas.
+    for (const reach of [0.4, 0.7, 1, 1.3]) {
+      for (const bend of [0.12, -0.12, 0.25, -0.25, 0]) {
+        const offset = distance * bend;
+        const c1 = { x: start.x + (center.x - start.x) * reach + normal.x * offset, y: start.y + (center.y - start.y) * reach + normal.y * offset };
+        // La tangente final apunta al centro de la tarjeta destino.
+        const c2 = { x: end.x + (center.x - end.x) * reach, y: end.y + (center.y - end.y) * reach };
+        let hits = 0;
+        let length = 0;
+        let previous = start;
+        for (let sample = 1; sample <= 48; sample++) {
+          const t = sample / 48;
+          const u = 1 - t;
+          const point = {
+            x: u ** 3 * start.x + 3 * u ** 2 * t * c1.x + 3 * u * t ** 2 * c2.x + t ** 3 * end.x,
+            y: u ** 3 * start.y + 3 * u ** 2 * t * c1.y + 3 * u * t ** 2 * c2.y + t ** 3 * end.y,
+          };
+          length += Math.hypot(point.x - previous.x, point.y - previous.y);
+          hits += obstacles.filter((p) => Math.abs(point.x - p.x) < token * 0.75 + 16 && Math.abs(point.y - p.y) < token * 0.375 + 16).length;
+          previous = point;
+        }
+        const preferredBend = i % 2 ? -0.12 : 0.12;
+        const score = hits * 10000 + length + Math.abs(bend - preferredBend) * 12;
+        if (!best || score < best.score) best = { score, c1, c2 };
+      }
+    }
+    return [{ key: `${from}-${to}`, d: `M ${start.x} ${start.y} C ${best.c1.x} ${best.c1.y} ${best.c2.x} ${best.c2.y} ${end.x} ${end.y}` }];
+  });
 
 const leftIndex = players.reduce(
   (bestIndex, _, i) =>
@@ -190,6 +252,29 @@ const extremeIndices = new Set(
       >
         {children}
       </div>
+
+      {arrowPaths.length > 0 && (
+        <svg aria-hidden="true" className="pointer-events-none absolute inset-0 z-10 h-full w-full overflow-visible" viewBox={`0 0 ${size} ${height}`}>
+          <defs>
+            <marker id={arrowMarker} markerWidth="14" markerHeight="14" refX="14" refY="7" orient="auto" markerUnits="userSpaceOnUse">
+              <path d="M 0 0 L 14 7 L 0 14 Z" fill="var(--color-green-300, #86efac)" />
+            </marker>
+            <mask id={`${arrowMarker}-cards`} maskUnits="userSpaceOnUse" x="0" y="0" width={size} height={height}>
+              <rect width={size} height={height} fill="white" />
+              {players.map((p, index) => {
+                const c = centerOf(index);
+                  const isSource = arrows.some(({ from }) => from === p.id);
+                  const isNearbyTarget = besideModerator(index) && arrows.some(({ to }) => to === p.id);
+                  const margin = isSource ? 1 : isNearbyTarget ? 20 : 12;
+                return <rect key={p.id} x={c.x - token * 0.75 - margin} y={c.y - token * 0.375 - margin} width={token * 1.5 + margin * 2} height={token * 0.75 + margin * 2} rx={10 + margin} fill="black" />;
+              })}
+            </mask>
+          </defs>
+          {arrowPaths.map((path) => (
+            <path key={path.key} d={path.d} fill="none" stroke="var(--color-green-300, #86efac)" strokeWidth="1.8" strokeLinecap="round" markerEnd={`url(#${arrowMarker})`} mask={`url(#${arrowMarker}-cards)`} />
+          ))}
+        </svg>
+      )}
 
       {players.map((p, i) => {
         const dragging = drag?.id === p.id;

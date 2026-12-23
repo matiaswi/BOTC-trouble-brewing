@@ -81,7 +81,14 @@ export function nightDecorations(state, step, data) {
   add(data.monje?.target, ["✝️", "Protegido por el Monje esta noche"]);
   add(data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
 
-  return { highlight, selected, marks };
+  const slots = step?.active && state.isNight ? SLOTS[step.id] : null;
+  const from = step?.id === "criador"
+    ? highlight.find((id) => byId(state, id)?.death?.n === state.night) ?? highlight[0]
+    : highlight.find((id) => byId(state, id)?.alive) ?? highlight[0];
+  const targets = slots ? [...new Set(slots.map((key) => data[step.id]?.[key]).filter(Boolean))] : [];
+  const arrows = targets.filter((to) => from && to !== from).map((to) => ({ from, to }));
+
+  return { highlight, selected, marks, arrows };
 }
 
 export default function NightAssistant({ setPicker, onShow }) {
@@ -552,7 +559,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <Instruction>Despertá a la Adivina.</Instruction>
           <SlotPicker {...sp} label="Jugador A" k="p1" showRole highlight={false} alwaysPrompt />
           <SlotPicker {...sp} label="Jugador B" k="p2" showRole highlight={false} alwaysPrompt />
-            {real !== null && <p className="text-sm">Resultado calculado: <b>{real}</b></p>}
+            {real !== null && <p className="self-start border border-ink bg-pink px-2 py-1 text-sm text-on-bright"><b>Resultado calculado:</b> <b>{real}</b></p>}
           {redHerringPlayers.length > 0 && (
             <div className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
               <div className="text-sm">
@@ -618,7 +625,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>
-            Despertá {step.id === "lavandera" ? "a la" : "al"} {ROLES[step.id].name} y mostrale la carta:<br />
+              Despertá {step.id === "lavandera" ? "a la" : "al"} {ROLES[step.id].name} y {showZero ? "mostrale:" : "mostrale la carta:"}<br />
                 <b className="mt-1 inline-block border border-ink bg-pink px-2 py-0.5 text-on-bright">{showZero ? "0 Forasteros" : d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—"}</b>
           </Instruction>
           {noneLib && <Alert tone="info">No hay forasteros en juego: mostrale <b>0</b>.</Alert>}

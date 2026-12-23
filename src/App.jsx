@@ -242,6 +242,7 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
             highlight={deco.highlight}
             selected={deco.selected}
             marks={deco.marks}
+            arrows={deco.arrows}
           >
             <div className="text-3xl leading-none sm:text-4xl" aria-hidden>
               {state.isNight ? "🌙" : "☀️"}
