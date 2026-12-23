@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Dialog, Tabs, cn } from "@streamuilib/react";
 import { Moon, RefreshCcw, Sun } from "lucide-react";
 import { useStore, loadSettings, saveSettings } from "./state/store.jsx";
@@ -8,7 +8,6 @@ import SetupRoles from "./components/SetupRoles.jsx";
 import SeatCircle from "./components/SeatCircle.jsx";
 import NightAssistant, { nightDecorations, useNight } from "./components/NightAssistant.jsx";
 import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
-import GrimoireList from "./components/GrimoireList.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
 import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAM_COLORS } from "./data/roles.js";
@@ -206,7 +205,6 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
         />
       ),
     },
-    { id: "grim", label: "📜 Grimorio", content: <GrimoireList onOpen={setOpenPlayer} /> },
     { id: "log", label: "🕮 Historial", content: <LogList /> },
   ];
 
@@ -266,12 +264,47 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
         </div>
 
         <aside className="min-w-0 lg:translate-x-3">
-          <Tabs items={tabs} label="Panel del moderador" />
+          <ModeratorTabs items={tabs} />
         </aside>
       </div>
 
       {openPlayer && <PlayerDialog playerId={openPlayer} onClose={() => setOpenPlayer(null)} />}
       <ShowCard content={show} onClose={() => setShow(null)} />
+    </div>
+  );
+}
+
+function ModeratorTabs({ items }) {
+  const panelRef = useRef(null);
+  useEffect(() => {
+    const blockHistoryArrows = (event) => {
+      if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) return;
+      const activeTab = panelRef.current?.querySelector('[role="tab"][aria-selected="true"]');
+      if (!activeTab?.getAttribute("aria-controls")?.endsWith("-panel-log")) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    };
+    window.addEventListener("keydown", blockHistoryArrows, true);
+    return () => window.removeEventListener("keydown", blockHistoryArrows, true);
+  }, []);
+  return (
+    <div
+      ref={panelRef}
+      onClickCapture={(event) => {
+        const tab = event.target.closest?.('[role="tab"]');
+        if (!tab?.getAttribute("aria-controls")?.endsWith("-panel-phase")) return;
+        requestAnimationFrame(() => {
+          panelRef.current?.querySelector('[role="tabpanel"]:not([hidden])')?.focus({ preventScroll: true });
+        });
+      }}
+      onKeyDownCapture={(event) => {
+        if (event.target.closest?.('[role="tablist"]') && ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(event.key)) {
+          event.preventDefault();
+          event.stopPropagation();
+        }
+      }}
+    >
+      <Tabs items={items} label="Panel del moderador" className="[&>div:first-child>button]:flex-1 [&>div:first-child>button]:text-base" />
     </div>
   );
 }
