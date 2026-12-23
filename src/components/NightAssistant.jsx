@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, CardContent, CardHeader, CardTitle, cn } from "@streamuilib/react";
 import { ChevronLeft, ChevronRight, Eye, Minus, Plus, Sparkles, Sun, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
@@ -93,6 +93,7 @@ export function nightDecorations(state, step, data) {
 
 export default function NightAssistant({ setPicker, onShow }) {
   const { state, dispatch } = useStore();
+  const panelRef = useRef(null);
   const { n, steps, idx, step, data } = useNight();
   const [slot, setSlot] = useState(null);
   const d = data[step?.id] ?? {};
@@ -133,6 +134,7 @@ export default function NightAssistant({ setPicker, onShow }) {
   // Atajos de teclado: ← →
   useEffect(() => {
     const onKey = (e) => {
+      if (panelRef.current?.closest('[role="tabpanel"][hidden]')) return;
       const t = e.target;
       if (t.closest?.("input, select, textarea, dialog[open]")) return;
       if (e.key === "ArrowRight") go(1);
@@ -158,7 +160,7 @@ export default function NightAssistant({ setPicker, onShow }) {
   const isLast = idx === steps.length - 1;
 
   return (
-    <div className="flex flex-col gap-3">
+    <div ref={panelRef} className="flex flex-col gap-3">
       {/* Línea de pasos */}
       <div className="flex flex-wrap gap-1.5" role="list" aria-label="Orden de la noche">
         {steps.map((s, i) => (
@@ -467,7 +469,6 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>Despertá al Envenenador.</Instruction>
           <SlotPicker {...sp} label="Envenena a" k="target" />
-          {d.target && <Alert tone="success">🧪 {nameOf(state, d.target)} queda envenenado.<br /> (El veneno anterior se quitó.)</Alert>}
           <ImpairedNote players={alive} />
         </>
       );
@@ -537,7 +538,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
                     ))}
                   </ul>
                 </div>
-                <p className="self-start border border-ink bg-pink px-2 py-1 text-sm text-on-bright">
+                <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright">
                   <b>Resultado calculado:</b> <b>{empathResults(state, p.id).join(" / ")}</b>
                 </p>
               </div>
@@ -562,7 +563,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <Instruction>Despertá a la Adivina.</Instruction>
           <SlotPicker {...sp} label="Jugador A" k="p1" showRole highlight={false} alwaysPrompt />
           <SlotPicker {...sp} label="Jugador B" k="p2" showRole highlight={false} alwaysPrompt />
-            {real !== null && <p className="self-start border border-ink bg-pink px-2 py-1 text-sm text-on-bright"><b>Resultado calculado:</b> <b>{real}</b></p>}
+            {real !== null && <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b className="uppercase">{real}</b></p>}
           {redHerringPlayers.length > 0 && (
             <div className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
               <div className="text-sm">

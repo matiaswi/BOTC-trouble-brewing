@@ -107,7 +107,7 @@ function syncNightDecision(s, stepId, data, patch) {
   if (stepId === "criador" && target) text = `🐦 ${actor} eligió ${target}.`;
   if (stepId === "adivina" && a && b) text = `🔮 ${actor} señaló ${a} y ${b}.`;
   if (stepId === "diablillo" && target) {
-    text = `😈 ${actor} atacó ${target}.`;
+    text = `😈 ${actor} atacó ${target}${data.targetWasDead ? ", pero ya estaba muerto" : ""}.`;
   }
   if (["lavandera", "bibliotecario", "investigador"].includes(stepId)) {
     const role = ROLES[data.role];
@@ -389,7 +389,12 @@ function reducer(state, action) {
     case "NIGHT_DATA": {
       s.nights[s.night] ??= { step: 0, data: {} };
       const d = s.nights[s.night].data;
+      const previousTarget = d[action.stepId]?.target;
       d[action.stepId] = { ...(d[action.stepId] ?? {}), ...action.patch };
+      if (action.stepId === "diablillo" && "target" in action.patch && action.patch.target !== previousTarget) {
+        const target = byId(s, action.patch.target);
+        d[action.stepId].targetWasDead = !!target && !target.alive;
+      }
       syncNightDecision(s, action.stepId, d[action.stepId], action.patch);
       return s;
     }
@@ -466,26 +471,32 @@ function reducer(state, action) {
       return s;
 
     // ----- Día: ejecución (nominaciones y votos se hacen fuera de la app) -----
-    case "EXECUTE":
-      kill(s, action.id, "ejecucion");
+    case "EXECUTE": {
+      const p = byId(s, action.id);
+      if (!p) return state;
+      if (!p.alive) {
+        s.lastExecution = { id: p.id, day: s.day, alreadyDead: true };
+        log(s, `✖️ ${p.name} (${ROLES[p.role]?.name ?? "sin rol"}) fue ejecutado, pero ya estaba muerto.`);
+      } else kill(s, action.id, "ejecucion");
       return s;
+    }
     case "UNDO_EXECUTION": {
       const ex = s.lastExecution;
       if (!ex || ex.day !== s.day) return state;
       const p = byId(s, ex.id);
-      if (p && !p.alive) {
+      if (p && !p.alive && !ex.alreadyDead) {
         p.alive = true;
         p.death = null;
       }
       // Revertir la conversión de la Mujer Escarlata provocada por esta ejecución.
       const sw = byId(s, s.pendingNewDemon);
-      if (p?.role === "diablillo" && sw?.formerRole === "mujer") {
+      if (!ex.alreadyDead && p?.role === "diablillo" && sw?.formerRole === "mujer") {
         sw.role = "mujer";
         sw.formerRole = null;
         s.roleChanges = (s.roleChanges ?? []).filter((change) => !(change.playerId === sw.id && change.roleId === "diablillo" && change.night === s.day + 1));
         s.pendingNewDemon = null;
       }
-      if (s.winner?.reason?.includes(p?.name)) s.winner = null;
+      if (!ex.alreadyDead && s.winner?.reason?.includes(p?.name)) s.winner = null;
       s.lastExecution = null;
       log(s, `↩️ Se deshizo la ejecución de ${p?.name}.`);
       return s;

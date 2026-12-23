@@ -26,7 +26,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
   // Con el modo ejecución activo, tocar la ronda elige a quién se ejecuta.
   useEffect(() => {
     if (exec && !executedToday) {
-      setPicker(() => (id) => byId(state, id)?.alive && setExec({ target: id }));
+      setPicker(() => (id) => byId(state, id) && setExec({ target: id }));
     } else setPicker(null);
     return () => setPicker(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -65,8 +65,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
             <>
               <p className="text-sm font-semibold">Tocá en la ronda (o acá) a quién ejecutar:</p>
               <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {state.players.map((p, i) =>
-                  p.alive ? (
+                {state.players.map((p) => (
                     <button
                       key={p.id}
                       type="button"
@@ -76,10 +75,9 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
                         exec.target === p.id ? "bg-pink text-on-bright" : "bg-paper-raised",
                       )}
                     >
-                     {p.name}
+                     {!p.alive && "💀 "}{p.name}
                     </button>
-                  ) : null,
-                )}
+                  ))}
               </div>
               <div className="flex gap-2">
                 <Button variant="pink" className="flex-1" disabled={!exec.target} onClick={() => execute(exec.target)}>
