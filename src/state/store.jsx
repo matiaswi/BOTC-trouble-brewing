@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
-import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData } from "./logic.js";
+import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf } from "./logic.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -67,6 +67,81 @@ const stamp = (s) => (s.phase !== "game" ? "Prep" : s.isNight ? `N${s.night}` : 
 function log(s, text) {
   s.log.push({ id: uid(), at: stamp(s), text });
   if (s.log.length > 400) s.log.splice(0, s.log.length - 400);
+}
+
+// El artículo corresponde al nombre del rol, independientemente del jugador.
+const FEMININE_ROLES = new Set(["lavandera", "empatica", "adivina", "virgen", "mujer"]);
+function roleMention(roleId, name, preposition = false) {
+  const role = ROLES[roleId];
+  if (!role) return preposition ? `a ${name ?? "—"}` : (name ?? "—");
+  const feminine = FEMININE_ROLES.has(roleId);
+  const article = preposition ? (feminine ? "a la" : "al") : (feminine ? "la" : "el");
+  const prefix = preposition ? article : article[0].toUpperCase() + article.slice(1);
+  return `${prefix} ${role.name}${name ? ` (${name})` : ""}`;
+}
+
+function playerMention(s, id) {
+  const p = byId(s, id);
+  return p ? roleMention(p.role, p.name, true) : null;
+}
+
+// Una entrada por decisión y noche. Corregir una selección actualiza su entrada.
+function syncNightDecision(s, stepId, data, patch) {
+  if (!s.isNight) return;
+  const target = playerMention(s, data.target);
+  const a = playerMention(s, data.p1);
+  const b = playerMention(s, data.p2);
+  const relevant = ["target", "p1", "p2", "role", "none", "resolved"].some((key) => key in patch);
+  if (!relevant) return;
+
+  const night = s.nights[s.night];
+  night.decisionActors ??= {};
+  const holders = holdersOf(s, stepId);
+  const holder = holders.find((p) => p.alive) ?? holders.find((p) => p.death?.n === s.night);
+  if (!night.decisionActors[stepId] && holder) night.decisionActors[stepId] = holder.id;
+  const actor = roleMention(stepId, byId(s, night.decisionActors[stepId])?.name);
+
+  let text = null;
+  if (stepId === "envenenador" && target) text = `🧪 ${actor} envenenó ${target}.`;
+  if (stepId === "monje" && target) text = `✝️ ${actor} protegió ${target}.`;
+  if (stepId === "criador" && target) text = `🐦 ${actor} eligió ${target}.`;
+  if (stepId === "adivina" && a && b) text = `🔮 ${actor} señaló ${a} y ${b}.`;
+  if (stepId === "diablillo" && target) {
+    text = `😈 ${actor} atacó ${target}.`;
+  }
+  if (["lavandera", "bibliotecario", "investigador"].includes(stepId)) {
+    const role = ROLES[data.role];
+    if (stepId === "bibliotecario" && data.none) text = `📚 ${actor} recibió la información de que hay 0 Forasteros.`;
+    else if (a && b && role) {
+      const playerWithRole = (id) => {
+        const p = byId(s, id);
+        return `${p.name} (${ROLES[p.role]?.name ?? "sin rol"})`;
+      };
+      text = `${ROLES[stepId].icon} ${roleMention(stepId)} vió la carta de ${role.name} y se le señaló a ${playerWithRole(data.p1)} y ${playerWithRole(data.p2)}.`;
+    }
+  }
+
+  night.decisionLogs ??= {};
+  const id = night.decisionLogs[stepId];
+  const entry = s.log.find((item) => item.id === id);
+  if (!text) {
+    if (entry) s.log = s.log.filter((item) => item.id !== id);
+    delete night.decisionLogs[stepId];
+  } else if (entry) {
+    entry.text = text;
+  } else {
+    log(s, text);
+    night.decisionLogs[stepId] = s.log[s.log.length - 1].id;
+  }
+}
+
+function recordPreparedPing(s) {
+  const night = s.nights[s.night];
+  const id = night?.stepId;
+  const data = night?.data?.[id];
+  if (["lavandera", "bibliotecario", "investigador"].includes(id) && data) {
+    syncNightDecision(s, id, data, { role: true });
+  }
 }
 
 function alert(s, tone, title, text, actions) {
@@ -285,11 +360,13 @@ function reducer(state, action) {
       s.nights = { 1: { step: 0, data: firstNightData(s), lifeStart: lifeSnapshot(s.players) } };
       s.log = [];
       log(s, `🎲 Comienza la partida con ${s.players.length} jugadores.`);
+        log(s, "🌙 Noche 1: Anochecer");
       return s;
     }
 
     // ----- Noche -----
     case "NIGHT_GOTO":
+      if (s.nights[s.night]?.stepId !== action.stepId) recordPreparedPing(s);
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = action.step;
       s.nights[s.night].stepId = action.stepId ?? null;
@@ -302,6 +379,7 @@ function reducer(state, action) {
       const index = steps.findIndex((step) => step.id === action.fromId);
       const next = steps.findIndex((step, i) => i > index && step.active);
       if (index < 0 || next < 0) return state;
+      recordPreparedPing(s);
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = next;
       s.nights[s.night].stepId = steps[next].id;
@@ -312,6 +390,7 @@ function reducer(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       const d = s.nights[s.night].data;
       d[action.stepId] = { ...(d[action.stepId] ?? {}), ...action.patch };
+      syncNightDecision(s, action.stepId, d[action.stepId], action.patch);
       return s;
     }
 
@@ -331,7 +410,6 @@ function reducer(state, action) {
       const t = byId(s, action.targetId);
       if (t) {
         t.poisoned = true;
-        log(s, `🧪 ${t.name} fue envenenado.`);
       }
       return s;
     }
@@ -360,7 +438,7 @@ function reducer(state, action) {
       s.day = s.night;
       s.pendingNewDemon = null;
       s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
-      log(s, `☀️ Amanece: Día ${s.day}.`);
+      log(s, `☀️ Día ${s.day}: Amanecer`);
       return s;
     }
     case "START_NIGHT": {
@@ -380,7 +458,7 @@ function reducer(state, action) {
       s.night = s.day + 1;
       s.nights[s.night] = { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) };
       s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
-      log(s, `🌙 Comienza la noche ${s.night}.`);
+      log(s, `🌙 Noche ${s.night}: Anochecer`);
       return s;
     }
     case "RESUME_NIGHT":

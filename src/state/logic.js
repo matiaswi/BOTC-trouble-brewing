@@ -115,14 +115,20 @@ export function empathCount(state, id) {
 }
 
 export function fortuneResult(state, ids) {
-  return ids.some((id) => {
+  const isPositive = (id) => {
     const p = byId(state, id);
     return p && (
       p.role === "diablillo" ||
       state.redHerring === p.role ||
       state.redHerringPlayer === id
     );
-  });
+  };
+  const recluse = ids.find((id) => byId(state, id)?.role === "recluso");
+  if (recluse) {
+    const other = ids.find((id) => id !== recluse);
+    return other && isPositive(other) ? "Sí" : "Sí / No";
+  }
+  return ids.some(isPositive) ? "Sí" : "No";
 }
 
 export const shuffle = (arr) => {
