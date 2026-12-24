@@ -4,8 +4,7 @@
 
 SIGUIENTE PASO:
 - Ver cómo se muestra cuando el Demonio ataca al Alcalde.
-- Ver cómo se muestran los roles que actúan a la noche y los simbolos de alerta.   
-
+- Ver cómo se muestran los roles que actúan a la noche y los simbolos de alerta.    
 
 ULTIMO PASO:
 - Exportar estadísticas. 

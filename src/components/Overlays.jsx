@@ -37,37 +37,44 @@ export function ShowCard({ content, onClose }) {
 /** Alertas del motor de reglas (Virgen, Santo, Torre, Mujer Escarlata…). */
 export function AlertsDialog() {
   const { state, dispatch } = useStore();
-  const a = state.alerts[0];
-  if (!a) return null;
-  const close = () => dispatch({ type: "DISMISS_ALERT", id: a.id });
+  if (!state.alerts.length) return null;
   return (
     <Dialog
       open
-      onOpenChange={(o) => !o && close()}
-      title={a.title}
-      footer={
-        a.actions?.length ? (
-          a.actions.map((act, i) => (
-            <Button
-              key={i}
-              variant={act.variant ?? "primary"}
-              onClick={() => {
-                if (act.action) dispatch(act.action);
-                close();
-              }}
-            >
-              {act.label}
-            </Button>
-          ))
-        ) : (
-          <Button onClick={close}>Entendido</Button>
-        )
-      }
+      title="Alertas"
+      dismissible={!state.alerts[0]?.cancelAction}
+      onOpenChange={(open) => {
+        if (open) return;
+        const current = state.alerts[0];
+        if (current.cancelAction) dispatch(current.cancelAction);
+        dispatch({ type: "DISMISS_ALERT", id: current.id });
+      }}
     >
-      <Alert tone={a.tone} icon={null}>
-        {a.text}
-      </Alert>
-      {state.alerts.length > 1 && <p className="mt-2 text-xs text-ink-muted">+{state.alerts.length - 1} alerta(s) más</p>}
+      <div className="flex max-h-[70vh] flex-col gap-3 overflow-y-auto">
+        {state.alerts.map((item) => (
+          <Alert
+            key={item.id}
+            tone={item.tone}
+            icon={null}
+            title={item.title}
+            style={item.surfaceTone === "blue" ? { backgroundColor: "var(--blue-soft)" } : undefined}
+            action={item.actions?.length ? item.actions.map((act, i) => (
+              <Button
+                key={i}
+                variant={act.variant ?? "primary"}
+                onClick={() => {
+                  if (act.action) dispatch(act.action);
+                  dispatch({ type: "DISMISS_ALERT", id: item.id });
+                }}
+              >
+                {act.label}
+              </Button>
+            )) : <Button onClick={() => dispatch({ type: "DISMISS_ALERT", id: item.id })}>Entendido</Button>}
+          >
+            {item.text}
+          </Alert>
+        ))}
+      </div>
     </Dialog>
   );
 }

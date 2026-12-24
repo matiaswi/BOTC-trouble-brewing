@@ -87,10 +87,23 @@ export default function SeatCircle({
   const arrowPaths = arrows.flatMap(({ from, to }, i) => {
     const fromIndex = players.findIndex((p) => p.id === from);
     const toIndex = players.findIndex((p) => p.id === to);
-    if (fromIndex < 0 || toIndex < 0 || fromIndex === toIndex) return [];
+    if (fromIndex < 0 || toIndex < 0) return [];
     const a = centerOf(fromIndex);
     const b = centerOf(toIndex);
     const center = { x: centerX, y: centerY };
+    if (fromIndex === toIndex) {
+      const radialLength = Math.hypot(center.x - a.x, center.y - a.y) || 1;
+      const inward = { x: (center.x - a.x) / radialLength, y: (center.y - a.y) / radialLength };
+      const tangent = { x: -inward.y, y: inward.x };
+      const gap = besideModerator(fromIndex) ? 28 : 16;
+      const start = edgeToward(a, { x: a.x + inward.x, y: a.y + inward.y });
+      const end = edgeToward(a, { x: a.x + inward.x, y: a.y + inward.y }, gap);
+      const loop = token * 0.65 + 26;
+      const bend = token * 0.55;
+      const c1 = { x: start.x + inward.x * loop - tangent.x * bend, y: start.y + inward.y * loop - tangent.y * bend };
+      const c2 = { x: end.x + inward.x * loop + tangent.x * bend, y: end.y + inward.y * loop + tangent.y * bend };
+      return [{ key: `${from}-${to}-self`, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}` }];
+    }
     const start = edgeToward(a, center);
     const end = edgeToward(b, center, besideModerator(toIndex) ? 28 : 16);
     const dx = end.x - start.x;

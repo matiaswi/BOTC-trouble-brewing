@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn } from "@streamuilib/react";
 import { Gavel, Moon, Undo2, X } from "lucide-react";
 import { useStore } from "../state/store.jsx";
@@ -7,30 +7,69 @@ import { PlayerSelect } from "./ui.jsx";
 import TimerCard from "./Timer.jsx";
 
 /** Marcas para la ronda durante el día: el jugador elegido para ejecutar. */
-export function dayDecorations(state, exec) {
+export function dayDecorations(state, exec, abilityPick, abilityTarget) {
   const selected = {};
   if (exec?.target) selected[exec.target] = "⚖️";
-  return { selected, highlight: [], marks: {} };
+  if (abilityTarget && abilityPick) selected[abilityTarget] = abilityPick === "slayer" ? "🏹" : "🕊️";
+  const actor = abilityPick === "slayer"
+    ? holdersOf(state, "cazador").find((p) => p.alive)?.id
+    : abilityPick === "virgin"
+      ? state.players.find((p) => p.role === "virgen")?.id
+      : null;
+  const arrows = actor && abilityTarget
+    ? [{ from: abilityPick === "virgin" ? abilityTarget : actor, to: abilityPick === "virgin" ? actor : abilityTarget }]
+    : [];
+  return { selected, highlight: [], marks: {}, arrows };
 }
 
 /**
  * Panel del día. La nominación y la votación se hacen en la mesa, sin la app:
  * acá solo se registra la ejecución y las habilidades de día.
  */
-export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTimerFullscreen }) {
+export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick, setAbilityPick, abilityTarget, setAbilityTarget, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
+  const panelRef = useRef(null);
+  const [showAbilities, setShowAbilities] = useState(false);
   const alive = alivePlayers(state);
   const need = votesNeeded(state);
   const executedToday = state.lastExecution?.day === state.day ? byId(state, state.lastExecution.id) : null;
+  const hasAbilities = state.players.some((p) => p.role === "virgen") || holdersOf(state, "cazador").length > 0;
+
+  useEffect(() => {
+    const onKey = (event) => {
+      if (panelRef.current?.closest('[role="tabpanel"][hidden]') || !hasAbilities) return;
+      if (event.target.closest?.("input, select, textarea, dialog[open], [role='tablist']")) return;
+      if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+        event.preventDefault();
+        setShowAbilities(event.key === "ArrowRight");
+        if (event.key === "ArrowLeft") setAbilityPick(null);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [hasAbilities]);
 
   // Con el modo ejecución activo, tocar la ronda elige a quién se ejecuta.
   useEffect(() => {
     if (exec && !executedToday) {
       setPicker(() => (id) => byId(state, id) && setExec({ target: id }));
+    } else if (abilityPick) {
+      setPicker(() => (id) => {
+        const player = byId(state, id);
+        if (!player) return;
+        if (abilityPick === "virgin") {
+          if (!player.alive) return;
+          setAbilityTarget(player.id);
+        } else if (abilityPick === "slayer") {
+          const shooter = holdersOf(state, "cazador").find((p) => p.alive);
+          if (player.id === shooter?.id) return;
+          setAbilityTarget(player.id);
+        }
+      });
     } else setPicker(null);
     return () => setPicker(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!exec, executedToday?.id, state.players]);
+  }, [!!exec, executedToday?.id, state.players, abilityPick]);
 
   const execute = (id) => {
     dispatch({ type: "EXECUTE", id });
@@ -38,7 +77,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
   };
 
   return (
-    <div className="flex flex-col gap-4">
+    <div ref={panelRef} className="flex flex-col gap-4">
       <div className="grid grid-cols-2 gap-2 w-full text-center">
         <Stat label="Vivos" value={`${alive.length}/${state.players.length}`} />
         <Stat label="Votos para ejecutar" value={need} />
@@ -58,7 +97,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
               </Button>
             </>
           ) : !exec ? (
-            <Button size="lg" variant="pink" onClick={() => setExec({ target: null })}>
+            <Button size="lg" variant="pink" className="text-lg" onClick={() => setExec({ target: null })}>
               <Gavel /> Ejecutar a un jugador
             </Button>
           ) : (
@@ -91,13 +130,24 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, onEnterTime
           )}
         </CardContent>
       </Card>
-      <TimerCard ticker={ticker} onEnterFullscreen={onEnterTimerFullscreen} />
+      {showAbilities && hasAbilities ? (
+        <div className="day-panel-slide-in flex flex-col gap-3">
+          <VirginCard onPick={setAbilityPick} abilityPick={abilityPick} nominator={abilityTarget} setNominator={setAbilityTarget} />
+          <SlayerCard onPick={setAbilityPick} target={abilityTarget} setTarget={setAbilityTarget} abilityPick={abilityPick} />
+          <Button variant="secondary" onClick={() => (setShowAbilities(false), setAbilityPick(null))}>← Volver al timer</Button>
+        </div>
+      ) : (
+        <div className="day-panel-slide-in flex flex-col gap-2">
+          <TimerCard ticker={ticker} onEnterFullscreen={onEnterTimerFullscreen} />
+          {hasAbilities && <Button variant="secondary" onClick={() => setShowAbilities(true)}>Habilidades del día →</Button>}
+        </div>
+      )}
 
       <div className="flex gap-2">
-        <Button variant="secondary" onClick={() => dispatch({ type: "RESUME_NIGHT" })} title="Volver a la noche anterior">
+        <Button variant="secondary" onClick={() => (setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "RESUME_NIGHT" }))} title="Volver a la noche anterior">
           <Undo2 /> Noche {state.night}
         </Button>
-        <Button size="lg" className="flex-1" onClick={() => (setExec(null), dispatch({ type: "START_NIGHT" }))}>
+        <Button size="lg" className="flex-1" onClick={() => (setExec(null), setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "START_NIGHT" }))}>
           <Moon /> Iniciar Noche {state.day + 1}
         </Button>
       </div>
@@ -115,54 +165,77 @@ function Stat({ label, value }) {
 }
 
 /** La Virgen se dispara al ser nominada por primera vez: se indica quién la nominó. */
-function VirginCard() {
+function VirginCard({ onPick, abilityPick, nominator, setNominator }) {
   const { state, dispatch } = useStore();
-  const [nominator, setNominator] = useState(null);
-  const virgin = state.players.find((p) => p.role === "virgen" && p.alive);
-  if (!virgin || state.virginUsed) return null;
+  const [nominated, setNominated] = useState(null);
+  useEffect(() => {
+    if (abilityPick === "slayer") setNominated(false);
+  }, [abilityPick]);
+  const virgin = state.players.find((p) => p.role === "virgen");
+  if (!virgin) return null;
   return (
     <Card tone="blue">
       <CardHeader className="pb-2">
         <CardTitle>🕊️ Virgen ({virgin.name})</CardTitle>
         
       </CardHeader>
-      <CardContent className="flex gap-2">
+      {state.virginUsed || !virgin.alive ? (
+        <CardContent>{state.virginUsed ? "Ya se registró su primera nominación." : "La Virgen está muerta."}</CardContent>
+      ) : <CardContent className="flex flex-col gap-2">
+        <p className="text-sm">¿Fue nominada por primera vez?</p>
+        <div className="flex gap-2">
+          <Button size="sm" className="flex-1" variant="pink" onClick={() => (setNominated(true), onPick("virgin"))}>Sí</Button>
+          <Button size="sm" className="flex-1" variant="secondary" onClick={() => (setNominated(false), onPick(null))}>No</Button>
+        </div>
+        {nominated && <div className="flex gap-2">
         <PlayerSelect
           state={state}
           label="Quién nominó a la Virgen"
           placeholder="— quién la nominó —"
           value={nominator}
           onChange={setNominator}
-          filter={(p) => p.alive && p.id !== virgin.id}
+          filter={(p) => p.alive}
           className="flex-1"
+          showRole
         />
-        <Button disabled={!nominator} onClick={() => (dispatch({ type: "VIRGIN_NOMINATED", nominator }), setNominator(null))}>
+        <Button variant="pink" disabled={!nominator} onClick={() => (dispatch({ type: "VIRGIN_NOMINATED", nominator }), setNominator(null), onPick(null))}>
           Resolver
         </Button>
-      </CardContent>
+        </div>}
+      </CardContent>}
     </Card>
   );
 }
 
-function SlayerCard() {
+function SlayerCard({ onPick, target, setTarget, abilityPick }) {
   const { state, dispatch } = useStore();
-  const slayers = holdersOf(state, "cazador").filter((p) => p.alive);
-  const [target, setTarget] = useState(null);
+  const slayers = holdersOf(state, "cazador");
+  const [used, setUsed] = useState(null);
+  useEffect(() => {
+    if (abilityPick === "virgin") setUsed(false);
+  }, [abilityPick]);
   if (!slayers.length) return null;
-  if (state.slayerUsed) return <p className="text-sm text-ink-muted">🏹 El Cazador ya usó su disparo.</p>;
   const shooter = slayers[0];
   return (
-    <Card tone="orange">
+    <Card tone="blue">
       <CardHeader className="pb-2">
         <CardTitle>🏹 Cazador ({shooter.name})</CardTitle>
-        <CardDescription>1 vez por partida, si lo anuncia públicamente.</CardDescription>
       </CardHeader>
-      <CardContent className="flex gap-2">
-        <PlayerSelect state={state} label="Dispara a" placeholder="— dispara a —" value={target} onChange={setTarget} filter={(p) => p.id !== shooter.id} className="flex-1" />
-        <Button variant="pink" disabled={!target} onClick={() => (dispatch({ type: "SLAYER", slayerId: shooter.id, targetId: target }), setTarget(null))}>
+      {state.slayerUsed || !shooter.alive ? (
+        <CardContent>{state.slayerUsed ? "El Cazador ya usó su habilidad." : "El Cazador está muerto."}</CardContent>
+      ) : <CardContent className="flex flex-col gap-2">
+        <p className="text-sm">¿Decidió usar su habilidad?</p>
+        <div className="flex gap-2">
+          <Button size="sm" className="flex-1" variant="pink" onClick={() => (setUsed(true), onPick("slayer"))}>Sí</Button>
+          <Button size="sm" className="flex-1" variant="secondary" onClick={() => (setUsed(false), onPick(null))}>No</Button>
+        </div>
+        {used && <div className="flex gap-2">
+        <PlayerSelect state={state} label="Dispara a" placeholder="— dispara a —" value={target} onChange={setTarget} filter={(p) => p.id !== shooter.id} className="flex-1" showRole />
+        <Button variant="pink" disabled={!target} onClick={() => (dispatch({ type: "SLAYER", slayerId: shooter.id, targetId: target }), setTarget(null), onPick(null))}>
           Disparar
         </Button>
-      </CardContent>
+        </div>}
+      </CardContent>}
     </Card>
   );
 }
