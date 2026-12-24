@@ -86,7 +86,12 @@ export function nightDecorations(state, step, data) {
     ? highlight.find((id) => byId(state, id)?.death?.n === state.night) ?? highlight[0]
     : highlight.find((id) => byId(state, id)?.alive) ?? highlight[0];
   const targets = slots ? [...new Set(slots.map((key) => data[step.id]?.[key]).filter(Boolean))] : [];
-  const arrows = targets.filter((to) => from && to !== from).map((to) => ({ from, to }));
+  const arrows = targets.filter((to) => !!from).map((to) => ({ from, to }));
+  if (step?.id === "empatica" && step.active && state.isNight) {
+    for (const empath of (step.holders ?? []).filter((id) => byId(state, id)?.alive)) {
+      for (const neighbor of aliveNeighbors(state, empath)) arrows.push({ from: empath, to: neighbor.id });
+    }
+  }
 
   return { highlight, selected, marks, arrows };
 }
@@ -728,7 +733,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     } else if (target.id === imp.id) {
       suggestion = null;
     } else if (!target.alive) {
-      suggestion = "Ese jugador ya está muerto.";
+      suggestion = "Este jugador ya está muerto.";
       canDie = false;
     } else if (monk && !isImpaired(monk) && monkData?.target === target.id) {
       suggestion = `Protegido por el Monje (${monk.name}): no muere.`;

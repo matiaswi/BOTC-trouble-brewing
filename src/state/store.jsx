@@ -65,8 +65,10 @@ export function initialState(timerMinutes = 5) {
 const stamp = (s) => (s.phase !== "game" ? "Prep" : s.isNight ? `N${s.night}` : `D${s.day}`);
 
 function log(s, text) {
-  s.log.push({ id: uid(), at: stamp(s), text });
+  const id = uid();
+  s.log.push({ id, at: stamp(s), text });
   if (s.log.length > 400) s.log.splice(0, s.log.length - 400);
+  return id;
 }
 
 // El artículo corresponde al nombre del rol, independientemente del jugador.
@@ -144,8 +146,8 @@ function recordPreparedPing(s) {
   }
 }
 
-function alert(s, tone, title, text, actions) {
-  s.alerts.push({ id: uid(), tone, title, text, actions });
+function alert(s, tone, title, text, actions, surfaceTone, cancelAction) {
+  s.alerts.push({ id: uid(), tone, title, text, actions, surfaceTone, cancelAction });
 }
 
 function changePlayerRole(s, p, roleId) {
@@ -174,7 +176,7 @@ const CAUSES = {
   ejecucion: "ejecutado",
   demonio: "asesinado por el Demonio",
   cazador: "abatido por el Cazador",
-  virgen: "ejecutado por la Virgen",
+  virgen: "ejecutado por la habilidad de la Virgen",
   starpass: "se mató a sí mismo (Diablillo)",
   manual: "marcado como muerto",
 };
@@ -205,8 +207,8 @@ function kill(s, id, cause = "manual") {
           s,
           "info",
           "La Mujer Escarlata es el nuevo Demonio",
-          `${sw.name} se convierte en Diablillo y la partida continúa. ` +
-          (s.isNight ? "Se le avisará en la fase Cambio de Rol." : "Se le avisará la próxima noche."),
+          `${sw.name} (Mujer Escarlata) se convierte en Diablillo y la partida continúa. ` +
+          (s.isNight ? "Se le avisará del cambio de rol en la fase Cambio de Rol." : "Se le avisará del cambio de rol la próxima noche."),
         );
       }
     }
@@ -214,7 +216,7 @@ function kill(s, id, cause = "manual") {
 
   if (p.role === "santo" && (cause === "ejecucion" || cause === "virgen")) {
     if (isImpaired(p)) {
-      alert(s, "warning", "Santo ejecutado… pero envenenado", `${p.name} estaba envenenado: no pasa nada.`);
+      alert(s, "warning", "Santo ejecutado… pero envenenado", `${p.name} estaba envenenado: no ocurre nada.`);
     } else {
       s.winner = { team: "mal", reason: `El Santo (${p.name}) fue ejecutado.` };
       alert(s, "danger", "¡Gana el Mal!", `El Santo (${p.name}) fue ejecutado.`);
@@ -506,45 +508,53 @@ function reducer(state, action) {
       const virgin = s.players.find((p) => p.role === "virgen");
       if (!nominator || !virgin || s.virginUsed) return state;
       s.virginUsed = true;
-      log(s, `🕊️ ${nominator.name} nominó a la Virgen (${virgin.name}).`);
+      const nominationLogId = log(s, `${ROLES.virgen.icon} ${nominator.name} (${ROLES[nominator.role]?.name ?? "sin rol"}) nominó a la Virgen (${virgin.name}).`);
       if (isImpaired(virgin)) {
         alert(s, "info", "Virgen envenenada", "Su habilidad no funciona: la nominación sigue normalmente.");
       } else if (teamOf(nominator) === "civil") {
-        alert(s, "danger", "¡La Virgen!", `${nominator.name} es CIVIL: es ejecutado inmediatamente y termina el día.`);
+        alert(s, "danger", "¡La Virgen es nominada!", `${nominator.name} es CIVIL: es ejecutado y el día termina inmediatamente.`, undefined, "blue");
         kill(s, nominator.id, "virgen");
       } else if (nominator.role === "espia") {
-        alert(s, "warning", "Virgen nominada por el Espía", `${nominator.name} es Espía: podría registrarse como Civil. Vos decidís.`, [
-          { label: "Registra como civil: ejecutar", variant: "pink", action: { type: "VIRGIN_EXECUTE", id: nominator.id } },
+        alert(s, "warning", "Virgen nominada por el Espía", `${nominator.name} es el Espía: podría registrarse como Civil.`, [
+          { label: "El Espía se registra como Civil y es ejecutado", variant: "pink", action: { type: "VIRGIN_EXECUTE", id: nominator.id } },
           { label: "No pasa nada", variant: "secondary" },
-        ]);
+        ], "blue", { type: "CANCEL_VIRGIN_NOMINATION", logId: nominationLogId });
       } else {
-        alert(s, "info", "Virgen nominada", `${nominator.name} no es Civil: no pasa nada, sigue la votación. (La habilidad ya se usó.)`);
+        alert(s, "info", "Virgen nominada", `${nominator.name} no es Civil: no ocurre nada.`);
       }
       return s;
     }
     case "VIRGIN_EXECUTE":
       kill(s, action.id, "virgen");
       return s;
+    case "CANCEL_VIRGIN_NOMINATION":
+      s.virginUsed = false;
+      s.log = s.log.filter((entry) => entry.id !== action.logId);
+      return s;
     case "SLAYER": {
       const slayer = byId(s, action.slayerId);
       const target = byId(s, action.targetId);
       s.slayerUsed = true;
-      log(s, `🏹 ${slayer.name} dispara a ${target.name}.`);
+      const shotLogId = log(s, `🏹 ${slayer.name} (${ROLES[slayer.role]?.name ?? "sin rol"}) disparó a ${target.name} (${ROLES[target.role]?.name ?? "sin rol"}).`);
       if (isImpaired(slayer)) {
-        alert(s, "info", "Cazador", `${slayer.name} está ${slayer.role === "borracho" ? "borracho" : "envenenado"}: no pasa nada.`);
+        alert(s, "info", "Cazador", `${slayer.name} está ${slayer.role === "borracho" ? "borracho" : "envenenado"}: no ocurre nada.`);
       } else if (target.role === "diablillo") {
-        alert(s, "success", "¡Le dio al Demonio!", `${target.name} era el Diablillo y muere.`);
+        alert(s, "success", "¡El Cazador le disparó al Demonio!", `${target.name} era el Diablillo y muere.`, undefined, "blue");
         kill(s, target.id, "cazador");
       } else if (target.role === "recluso") {
         alert(s, "warning", "Disparo al Recluso", `${target.name} es el Recluso: podría registrarse como Demonio.`, [
-          { label: "Registra como Demonio: muere", variant: "pink", action: { type: "KILL", id: target.id, cause: "cazador" } },
-          { label: "No pasa nada", variant: "secondary" },
-        ]);
+          { label: "El Recluso se registra como Demonio: muere", variant: "pink", action: { type: "KILL", id: target.id, cause: "cazador" } },
+          { label: "No ocurre nada", variant: "secondary" },
+        ], "blue", { type: "CANCEL_SLAYER_SHOT", logId: shotLogId });
       } else {
-        alert(s, "info", "Cazador", `${target.name} no es el Demonio: no pasa nada.`);
+        alert(s, "info", "Cazador", `${target.name} no es el Demonio: no ocurre nada.`);
       }
       return s;
     }
+    case "CANCEL_SLAYER_SHOT":
+      s.slayerUsed = false;
+      s.log = s.log.filter((entry) => entry.id !== action.logId);
+      return s;
 
     // ----- Edición de jugadores -----
     case "SET_ALIGNMENT": {

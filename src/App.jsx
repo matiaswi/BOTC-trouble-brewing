@@ -177,10 +177,12 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
   const [openPlayer, setOpenPlayer] = useState(null);
   const [show, setShow] = useState(null);
   const [exec, setExec] = useState(null);
+  const [dayAbilityPick, setDayAbilityPick] = useState(null);
+  const [dayAbilityTarget, setDayAbilityTarget] = useState(null);
   const night = useNight();
   const winner = winCheck(state);
 
-  const deco = state.isNight ? nightDecorations(state, night.step, night.data) : dayDecorations(state, exec);
+  const deco = state.isNight ? nightDecorations(state, night.step, night.data) : dayDecorations(state, exec, dayAbilityPick, dayAbilityTarget);
   const alive = alivePlayers(state);
   const evilAlive = alive.filter(isEvil).length;
 
@@ -201,6 +203,10 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
           ticker={ticker}
           exec={exec}
           setExec={setExec}
+          abilityPick={dayAbilityPick}
+          setAbilityPick={setDayAbilityPick}
+          abilityTarget={dayAbilityTarget}
+          setAbilityTarget={setDayAbilityTarget}
           onEnterTimerFullscreen={onEnterTimerFullscreen}
         />
       ),
@@ -213,6 +219,7 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
       {winner && (
         <Alert
           tone={winner.team === "bien" ? "success" : "danger"}
+            style={{ backgroundColor: TEAM_COLORS[winner.team], color: winner.team === "mal" ? "#000" : undefined }}
           title={winner.team === "bien" ? "¡Gana el equipo del Bien!" : "¡Gana el equipo del Mal!"}
           action={
             state.winner && (
