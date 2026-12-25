@@ -90,10 +90,10 @@ export function nightDecorations(state, step, data) {
   const from = step?.id === "criador"
     ? highlight.find((id) => byId(state, id)?.death?.n === state.night) ?? highlight[0]
     : highlight.find((id) => byId(state, id)?.alive) ?? highlight[0];
-  const targets = slots && !actorPoisoned ? [...new Set(slots.map((key) => data[step.id]?.[key]).filter(Boolean))] : [];
+  const targets = slots ? [...new Set(slots.map((key) => data[step.id]?.[key]).filter(Boolean))] : [];
   const arrows = targets.filter((to) => !!from && (step?.id !== "monje" || to !== from)).map((to) => ({
     from, to,
-    noHead: step?.id === "diablillo" && !!data.diablillo?.redirect && byId(state, to)?.role === "alcalde",
+    noHead: step?.id === "diablillo" && !actorPoisoned && !!data.diablillo?.redirect && byId(state, to)?.role === "alcalde",
   }));
   if (step?.id === "diablillo" && step.active && state.isNight && !actorPoisoned) {
     const { target, redirect } = data.diablillo ?? {};
@@ -108,6 +108,10 @@ export function nightDecorations(state, step, data) {
     for (const empath of (step.holders ?? []).filter((id) => byId(state, id)?.alive)) {
       for (const neighbor of aliveNeighbors(state, empath)) arrows.push({ from: empath, to: neighbor.id });
     }
+  }
+  if (step?.id === "sepulturero" && step.active && state.isNight && from && state.lastExecution?.day === state.night - 1) {
+    const executed = byId(state, state.lastExecution.id);
+    if (executed && executed.id !== from) arrows.push({ from, to: executed.id });
   }
 
   return { highlight, selected, marks, arrows };
@@ -125,13 +129,17 @@ export default function NightAssistant({ setPicker, onShow }) {
   useEffect(() => {
     const keys = SLOTS[step?.id];
     if (!keys || !step.active) return setSlot(null);
-    const empty = keys.find((k) => !d[k]);
+    const invalid = step.id === "adivina" ? keys.filter((k) => step.holders?.includes(d[k])) : [];
+    if (invalid.length) {
+      dispatch({ type: "NIGHT_DATA", stepId: step.id, patch: Object.fromEntries(invalid.map((k) => [k, null])) });
+    }
+    const empty = keys.find((k) => !d[k] || invalid.includes(k));
     setSlot(empty ?? keys[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [step?.id, step?.active]);
 
   const choose = (key, id) => {
-    if (step.id === "monje" && step.holders?.includes(id)) return;
+    if (["monje", "adivina"].includes(step.id) && step.holders?.includes(id)) return;
     if (step.id === "envenenador") dispatch({ type: "POISON", targetId: id });
     if (step.id === "diablillo" && d.resolved) return;
     patch(step.id === "diablillo" && key === "target" && d.target !== id
@@ -534,11 +542,10 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <ImpairedNote players={holders} />
           <SlotPicker {...sp} label="Elige a" k="target" showRole showRoleIcon />
           {target && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="text-center text-xl">
               <span>
                 Rol real: <RoleChip roleId={target.role} />
               </span>
-              <ShowButton onShow={onShow} content={{ title: target.name, big: `${ROLES[target.role].icon} ${roleName(target.role)}`, lines: [] }} label="Mostrar" />
             </div>
           )}
           <RegistrationNote state={state} playerIds={[d.target]} />
@@ -591,11 +598,11 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>Despertá a la Adivina.</Instruction>
           <ImpairedNote players={alive} />
-          <SlotPicker {...sp} label="Jugador A" k="p1" showRole showRoleIcon highlight={false} alwaysPrompt />
-          <SlotPicker {...sp} label="Jugador B" k="p2" showRole showRoleIcon highlight={false} alwaysPrompt />
+          <SlotPicker {...sp} label="Jugador A" k="p1" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
+          <SlotPicker {...sp} label="Jugador B" k="p2" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
             {real !== null && <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b className="uppercase">{real}</b></p>}
           {redHerringPlayers.length > 0 && (
-            <div className="flex flex-col gap-2 border border-ink bg-orange-soft p-3">
+            <div className="flex flex-col gap-2 border border-ink bg-blue-soft p-3">
               <div className="text-sm">
                 🔮 Falso positivo:
                 {redHerringPlayers.map((p) => (
@@ -615,14 +622,13 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const ex = byId(state, state.lastExecution?.id);
       return (
         <>
-          <Instruction>Despertá al Sepulturero. Mostrale la carta del rol del jugador ejecutado hoy:</Instruction>
+          <Instruction>Despertá al Sepulturero. Mostrale la carta del rol del jugador{ex && <> (<b>{ex.name}</b>)</>} ejecutado hoy:</Instruction>
           <ImpairedNote players={alive} />
           {ex && (
-            <div className="flex items-center justify-between gap-2">
+            <div className="text-center text-xl">
               <span>
-                {ex.name}: <RoleChip roleId={ex.role} />
+                Rol real: <RoleChip roleId={ex.role} />
               </span>
-              <ShowButton onShow={onShow} content={{ title: `${ex.name} era`, big: `${ROLES[ex.role].icon} ${roleName(ex.role)}`, lines: [] }} label="Mostrar" />
             </div>
           )}
           <RegistrationNote state={state} playerIds={[ex?.id]} />
@@ -772,6 +778,8 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     } else if (targetBlockReason) {
       suggestion = targetBlockReason;
       canDie = false;
+    } else if (target.role === "soldado" && target.poisoned) {
+      suggestion = "El Soldado está envenenado: muere.";
     } else if (target.role === "alcalde" && !target.poisoned) {
       suggestion = "Es el Alcalde: podrías redirigir el ataque a otro jugador.";
     } else if (target.role === "alcalde" && target.poisoned) {
@@ -837,7 +845,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     <>
       <Instruction>Despertá al Diablillo.</Instruction>
       <SlotPicker state={state} d={d} slot={slot} setSlot={setSlot} choose={choose} label="Ataca a" k="target" showRole showRoleIcon />
-      {suggestion && (!canDie || target?.role === "alcalde") && <Alert tone="info">{suggestion}</Alert>}
+      {suggestion && (!canDie || target?.role === "alcalde" || (target?.role === "soldado" && target.poisoned)) && <Alert tone="info">{suggestion}</Alert>}
 
       {target && target.id === imp.id && !imp.poisoned ? (
         passPicker()

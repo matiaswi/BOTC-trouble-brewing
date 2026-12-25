@@ -2,8 +2,7 @@
 
 
 
-SIGUIENTE PASO:
-- Ver cómo se muestra cuando el Demonio ataca al Alcalde.
+SIGUIENTE PASO: 
 - Ver cómo se muestran los roles que actúan a la noche y los simbolos de alerta.    
 
 
