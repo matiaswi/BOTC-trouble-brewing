@@ -86,6 +86,27 @@ export function chefPairs(state) {
   return pairs;
 }
 
+/** Cada pareja puede registrar al Recluso o al Espía de forma independiente. */
+export function chefResults(state) {
+  const players = state.players;
+  if (players.length < 2) return [0];
+  const flexible = (p) => p.role === "recluso" || p.role === "espia";
+  let results = new Set([0]);
+  for (let i = 0; i < players.length; i++) {
+    const a = players[i];
+    const b = players[(i + 1) % players.length];
+    const canCount = (flexible(a) || isEvil(a)) && (flexible(b) || isEvil(b));
+    const mustCount = !flexible(a) && !flexible(b) && isEvil(a) && isEvil(b);
+    const next = new Set();
+    for (const count of results) {
+      if (!mustCount) next.add(count);
+      if (canCount) next.add(count + 1);
+    }
+    results = next;
+  }
+  return [...results].sort((a, b) => a - b);
+}
+
 /** Vecinos vivos más cercanos a cada lado. */
 export function aliveNeighbors(state, id) {
   const ps = state.players;

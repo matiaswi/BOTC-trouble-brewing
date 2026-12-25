@@ -6,7 +6,7 @@ import { ROLES, TEAM_COLORS } from "../data/roles.js";
 import {
   aliveNeighbors,
   byId,
-  chefPairs,
+  chefResults,
   diedThisNight,
   empathResults,
   fortuneResult,
@@ -648,6 +648,10 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>Despertá al Chef.</Instruction>
           <ImpairedNote players={alive} />
+          <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright">
+            <b>Resultado calculado:</b> <b>{chefResults(state).join(" / ")}</b>
+          </p>
+          <RegistrationNote state={state} playerIds={state.players.map((p) => p.id)} />
         </>
       );
     }
