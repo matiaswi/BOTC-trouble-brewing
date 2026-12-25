@@ -33,6 +33,10 @@ const SLOTS = {
   bibliotecario: ["p1", "p2"],
   investigador: ["p1", "p2"],
 };
+
+const healthyLibraryZero = (state, data, receiver) => !!receiver && !isImpaired(receiver) && (
+  data?.none || (!data?.role && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver.id))
+);
 const SLOT_LABEL = { target: "🎯", p1: "A", p2: "B" };
 const PING_TEAM = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" };
 
@@ -86,7 +90,8 @@ export function nightDecorations(state, step, data) {
   const demon = state.players.find((p) => p.role === "diablillo" && p.alive);
   if (!demon?.poisoned) add(data.diablillo?.redirect ?? data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
 
-  const slots = step?.active && state.isNight ? SLOTS[step.id] : null;
+  const libraryZero = step?.id === "bibliotecario" && healthyLibraryZero(state, data.bibliotecario, stepActor);
+  const slots = step?.active && state.isNight && !libraryZero ? SLOTS[step.id] : null;
   const from = step?.id === "criador"
     ? highlight.find((id) => byId(state, id)?.death?.n === state.night) ?? highlight[0]
     : highlight.find((id) => byId(state, id)?.alive) ?? highlight[0];
@@ -123,12 +128,14 @@ export default function NightAssistant({ setPicker, onShow }) {
   const { n, steps, idx, step, data } = useNight();
   const [slot, setSlot] = useState(null);
   const d = data[step?.id] ?? {};
+  const libraryReceiver = step?.id === "bibliotecario" ? (step.holders ?? []).map((id) => byId(state, id)).find((p) => p?.alive) : null;
+  const libraryZero = !!libraryReceiver && healthyLibraryZero(state, d, libraryReceiver);
   const patch = (p) => dispatch({ type: "NIGHT_DATA", stepId: step.id, patch: p });
 
   // Slot activo para elegir jugadores tocando la ronda
   useEffect(() => {
     const keys = SLOTS[step?.id];
-    if (!keys || !step.active) return setSlot(null);
+    if (!keys || !step.active || libraryZero) return setSlot(null);
     const invalid = step.id === "adivina" ? keys.filter((k) => step.holders?.includes(d[k])) : [];
     if (invalid.length) {
       dispatch({ type: "NIGHT_DATA", stepId: step.id, patch: Object.fromEntries(invalid.map((k) => [k, null])) });
@@ -136,9 +143,10 @@ export default function NightAssistant({ setPicker, onShow }) {
     const empty = keys.find((k) => !d[k] || invalid.includes(k));
     setSlot(empty ?? keys[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step?.id, step?.active]);
+  }, [step?.id, step?.active, libraryZero]);
 
   const choose = (key, id) => {
+    if (libraryZero) return;
     if (["monje", "adivina"].includes(step.id) && step.holders?.includes(id)) return;
     if (step.id === "envenenador") dispatch({ type: "POISON", targetId: id });
     if (step.id === "diablillo" && d.resolved) return;
@@ -219,7 +227,7 @@ export default function NightAssistant({ setPicker, onShow }) {
       <Card tone={step.active ? "paper" : "paper"} className={cn(!step.active && "opacity-70")}>
         <CardHeader className="pb-2">
           <div className="flex items-start justify-between gap-2">
-            <CardTitle as="h2" className="text-2xl">
+            <CardTitle as="h2" className="text-3xl">
               <span aria-hidden>{step.icon}</span> {step.title}
             </CardTitle>
             <Badge tone="violet">
@@ -661,9 +669,10 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "investigador": {
       const team = PING_TEAM[step.id];
       const receiver = alive[0];
-      const noneLib = step.id === "bibliotecario" && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver?.id) && !d.role;
+      const noneLib = step.id === "bibliotecario" && !isImpaired(receiver) && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver?.id) && !d.role;
       const roles = Object.keys(ROLES).filter((r) => ROLES[r].team === team);
       const showZero = step.id === "bibliotecario" && (noneLib || d.none);
+      const hideSelectors = step.id === "bibliotecario" && healthyLibraryZero(state, d, receiver);
       return (
         <>
           <Instruction>
@@ -672,12 +681,14 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           </Instruction>
           <ImpairedNote players={alive} />
           {noneLib && <Alert tone="info">No hay forasteros en juego: mostrale <b>0</b>.</Alert>}
+          {!hideSelectors && <>
           <SlotPicker {...sp} label="Jugador A" k="p1" showRole highlight={false} filter={(p) => p.id !== receiver?.id} />
           <SlotPicker {...sp} label="Jugador B" k="p2" showRole highlight={false} filter={(p) => p.id !== receiver?.id} />
             <div className="flex items-center gap-2">
               <span className="w-24 shrink-0 text-sm font-bold">Rol a mostrar</span>
               <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} className="flex-1" />
             </div>
+          </>}
           <ShowButton
             onShow={onShow}
             content={
@@ -686,7 +697,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
                 : { title: "Uno de ellos es", big: d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—", lines: [[d.p1, d.p2].filter(Boolean).map((id) => nameOf(state, id)).join("  ·  ")] }
             }
           />
-          <RegistrationNote state={state} playerIds={[d.p1, d.p2]} kinds={step.id === "investigador" ? ["recluso"] : step.id === "lavandera" || step.id === "bibliotecario" ? ["espia"] : []} />
+          {!hideSelectors && <RegistrationNote state={state} playerIds={[d.p1, d.p2]} kinds={step.id === "investigador" ? ["recluso"] : step.id === "lavandera" || step.id === "bibliotecario" ? ["espia"] : []} />}
         </>
       );
     }

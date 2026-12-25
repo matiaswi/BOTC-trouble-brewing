@@ -163,7 +163,7 @@ function BagStep() {
       <div className="flex flex-col gap-4">
         <Card tone={ok ? "lime" : "paper"}>
           <CardHeader>
-            <CardTitle>Set-Up para {n} jugadores</CardTitle>
+            <CardTitle className="text-center text-2xl">Set-Up para {n} jugadores</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="grid grid-cols-4 gap-2">

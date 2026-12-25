@@ -45,84 +45,79 @@ export const ROLES = {
     name: "Chef",
     team: "civil",
     icon: "👨‍🍳",
-    ability:
-      "1ª noche: sabe cuántos pares de jugadores del Mal están sentados juntos (3 malos seguidos = 2 pares).",
+    ability: "La primera noche, se le informa cuántos pares de jugadores del equipo del Mal hay sentados juntos. Un par consiste en 2 jugadores, y a la vez un jugador puede formar parte de más de un par. (Por ejemplo: 2 jugadores del equipo del Mal sentados uno al lado del otro, formarían un solo par. Pero 3 jugadores del equipo del Mal sentados uno al lado del otro, formarían dos pares).",
   },
   investigador: {
     name: "Investigador",
     team: "civil",
     icon: "🔎",
-    ability: "1ª noche: se le señalan 2 jugadores y un rol de MINION. Uno de ellos lo tiene.",
+    ability: "La primera noche se le señalarán 2 jugadores y un determinado rol de MINION. Uno de esos 2 jugadores señalados tendrá ese rol de MINION.",
   },
   lavandera: {
     name: "Lavandera",
     team: "civil",
     icon: "🧺",
-    ability: "1ª noche: se le señalan 2 jugadores y un rol de CIVIL. Uno de ellos lo tiene.",
+    ability: "La primera noche se le señalarán 2 jugadores y un determinado rol de CIVIL. Uno de esos 2 jugadores señalados tendrá ese rol de CIVIL.",
   },
   bibliotecario: {
     name: "Bibliotecario",
     team: "civil",
     icon: "📚",
-    ability:
-      "1ª noche: se le señalan 2 jugadores y un rol de FORASTERO. Uno de ellos lo tiene. Si no hay forasteros, se le indica 0.",
+    ability: "La primera noche se le señalarán 2 jugadores y un determinado rol de FORASTERO. Uno de esos 2 jugadores señalados tendrá ese rol de FORASTERO. Si no hay ningún FORASTERO en juego (o ningún jugador se registra como tal), al Bibliotecario se le indicará 0.",
   },
   empatica: {
     name: "Empática",
     team: "civil",
     icon: "💞",
-    ability: "Cada noche: cuántos de sus 2 vecinos vivos son del Mal. Actúa después del Demonio.",
+    ability: "Cada noche, se le informa qué cantidad de sus vecinos vivos son del equipo del Mal. Se considera vecinos vivos a las primeras personas vivas que se encuentran tanto a la izquierda como la derecha del jugador. (La Empática actúa después que el Demonio ataca por la noche, por lo que su información obtenida es precisa luego del amanecer).",
   },
   adivina: {
     name: "Adivina",
     team: "civil",
     icon: "🔮",
-    ability:
-      "Cada noche elige 2 jugadores: se le dice si uno es el DEMONIO. Hay un falso positivo fijo (no Demonio) toda la partida.",
+    ability: "Cada noche, elige a dos jugadores. Se le informará si al menos uno de ellos es el DEMONIO. (La Adivina NO puede elegirse a sí misma). Hay un jugador del equipo del Bien (designado por el Moderador al inicio de la partida y distinto de la Adivina) que aparece como un falso positivo para la Adivina. Este jugador falso positivo será fijo durante toda la partida.",
   },
   sepulturero: {
     name: "Sepulturero",
     team: "civil",
     icon: "⚰️",
-    ability: "Cada noche (salvo la 1ª): si alguien fue ejecutado hoy, sabe qué rol tenía.",
+    ability: "Si un jugador muere durante el día por ejecución, a la noche siguiente se le informa al Sepulturero qué rol tenía ese jugador ejecutado.",
   },
   alcalde: {
     name: "Alcalde",
     team: "civil",
     icon: "🎩",
-    ability:
-      "Si quedan 3 vivos (él incluido) y no hubo ejecución ese día, gana su equipo. Si muere de noche, el Moderador puede redirigir el ataque.",
+    ability: "Si al final del día quedan únicamente 3 jugadores vivos (siendo el Alcalde uno de ellos) y si no ocurrió ninguna ejecución durante ese día, entonces la partida termina inmediatamente y el equipo del Alcalde gana. Si el Alcalde muere de noche, el Moderador podría elegir redirigir el ataque y que otro jugador muera en su lugar (y el Alcalde permanecería vivo).",
   },
   monje: {
     name: "Monje",
     team: "civil",
     icon: "✝️",
-    ability: "Cada noche (salvo la 1ª) protege a un jugador (no a sí mismo) del DEMONIO.",
+    ability: "Cada noche (salvo la 1er noche) elige a un jugador para proteger del DEMONIO. Si esa noche el jugador elegido es atacado por el DEMONIO, entonces el ataque queda sin ningún tipo de efecto y el jugador sobrevive. El Monje NO puede elegir protegerse a sí mismo.",
   },
   cazador: {
     name: "Cazador",
     team: "civil",
     icon: "🏹",
-    ability: "1 vez por partida, de día, señala públicamente a un jugador: si es el Demonio, muere.",
+    ability: "Una vez por partida, durante la fase de día, puede intentar matar al Demonio públicamente. Para ello, en cualquier momento del día, puede proclamar que es el Cazador, que quiere usar su habilidad especial y señalar al jugador sospechado de ser el Demonio. Si el jugador señalado es el Demonio, entonces muere inmediatamente.",
   },
   criador: {
     name: "Criador de Cuervos",
     team: "civil",
     icon: "🐦",
-    ability: "Si muere de noche, esa noche se despierta, elige un jugador y aprende su rol.",
+    ability: "Si muere durante la noche, esa misma noche el Criador de Cuervos se despierta y elige a un jugador: se le informará el rol de esa persona.",
   },
   soldado: {
     name: "Soldado",
     team: "civil",
     icon: "🛡️",
-    ability: "Está protegido del ataque del DEMONIO.",
+    ability: "Está protegido del ataque del DEMONIO durante la noche.",
   },
   virgen: {
     name: "Virgen",
     team: "civil",
     icon: "🙏",
-    ability:
-      "La 1ª vez que la nominan, si quien nomina es CIVIL, ese civil es ejecutado al instante y termina el día.",
+    ability: "La primera vez en la partida que la Virgen es nominada, si la persona que la nomina es un CIVIL entonces ese CIVIL es ejecutado inmediatamente y muere (sin votación), mientras que a la Virgen no le sucederá nada. Dado que sólo puede haber una ejecución por día, ese día termina inmediatamente y se pasa a la fase noche.",
   },
 
   // ---------- FORASTEROS ----------
@@ -130,26 +125,25 @@ export const ROLES = {
     name: "Borracho",
     team: "forastero",
     icon: "🍺",
-    ability: "Cree que es un CIVIL, pero no lo es. Está borracho toda la partida.",
+    ability: "El Borracho cree que es un determinado rol de CIVIL, pero en realidad es el Borracho (es decir, es un FORASTERO) y no tiene habilidad. (El rol que el Borracho cree tener NO estará en juego y tampoco podrá ser mostrado al DEMONIO como posible bluff).",
   },
   buchon: {
     name: "Buchón",
     team: "forastero",
     icon: "🗣️",
-    ability:
-      "Su presencia hace que, la 1ª noche, a cada MINION se le informen 3 roles buenos que no están en juego.",
+    ability: "La presencia del Buchón en la partida hace que, durante la primera noche, a cada MINION se le informen 3 roles del equipo del Bien (CIVILES o FORASTEROS) que no están en juego.",
   },
   recluso: {
     name: "Recluso",
     team: "forastero",
     icon: "🕯️",
-    ability: "Podría registrarse como MINION o DEMONIO ante habilidades, incluso muerto.",
+    ability: "Podría registrarse ante la habilidad de otro personaje como un MINION o como un DEMONIO, incluso si está muerto.",
   },
   santo: {
     name: "Santo",
     team: "forastero",
     icon: "😇",
-    ability: "Si es ejecutado, el equipo del Bien pierde inmediatamente.",
+    ability: "Si es ejecutado durante el día, el equipo del Bien pierde inmediatamente.",
   },
 
   // ---------- MINIONS ----------
@@ -157,27 +151,25 @@ export const ROLES = {
     name: "Barón",
     team: "minion",
     icon: "⚔️",
-    ability: "[+2 FORASTEROS] (se agregan 2 forasteros y se quitan 2 civiles).",
+    ability: "[+2 FORASTEROS]",
   },
   envenenador: {
     name: "Envenenador",
     team: "minion",
     icon: "🧪",
-    ability: "Cada noche envenena a un jugador: queda envenenado esa noche y el día siguiente.",
+    ability: "Cada noche elije a un jugador para envenenar. Ese jugador permanecerá envenenado durante toda esa noche y el día siguiente.",
   },
   espia: {
     name: "Espía",
     team: "minion",
     icon: "🕵️",
-    ability:
-      "Cada noche ve el grimorio. Podría registrarse como CIVIL o FORASTERO, incluso muerto.",
+    ability: "Cada noche observa el tablero completo, con los roles de todos los jugadores y sus estados (borrachos, envenenados, etc). El Espía podría registrarse ante la habilidad de otro personaje como un CIVIL o como un FORASTERO, incluso si está muerto.",
   },
   mujer: {
     name: "Mujer Escarlata",
     team: "minion",
     icon: "💋",
-    ability:
-      "Si hay 5+ vivos y el DEMONIO muere, ella se convierte en el nuevo Demonio y la partida sigue.",
+    ability: "Si hay 5 o más jugadores vivos (sin contar a los Viajantes) y el DEMONIO muere (es decir, si quedan 4 o más jugadores vivos después de que muere el DEMONIO) entonces la Mujer Escarlata se convierte inmediatamente en el nuevo DEMONIO (mismo rol que el recién muerto), y la partida continúa.",
   },
 
   // ---------- DEMONIO ----------
@@ -185,8 +177,7 @@ export const ROLES = {
     name: "Diablillo",
     team: "demonio",
     icon: "😈",
-    ability:
-      "Cada noche (salvo la 1ª) elige a alguien que muere. Si se elige a sí mismo, un MINION se vuelve Diablillo.",
+    ability: "Cada noche (salvo la 1er noche) elige a un jugador: ese jugador muere inmediatamente. Si el Diablillo se mata a sí mismo de esta manera, inmediatamente un MINION al azar se convierte en el nuevo Diablillo (el MINION perderá su rol de MINION y tomará rol de Diablillo).",
   },
 };
 

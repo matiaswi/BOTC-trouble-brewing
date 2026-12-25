@@ -48,12 +48,12 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
         tone={finished && fullscreen ? "pink" : running ? "lime" : "paper"}
         className={fullscreen ? "w-full max-w-3xl" : ""}
       >
-      <CardHeader className="pb-2">
-        <CardTitle className={`flex items-center gap-2 ${fullscreen ? "justify-center text-2xl" : ""}`}>
+      <CardHeader className={fullscreen ? "pb-2" : "px-3 py-2"}>
+        <CardTitle className={`flex items-center justify-center gap-2 ${fullscreen ? "text-2xl" : ""}`}>
           <TimerIcon className="size-5" /> Timer del día
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className={cn("flex flex-col", fullscreen ? "gap-3" : "gap-2 p-3")}>
         <div className={cn(
           "border border-ink bg-paper-raised py-2.5 text-center font-mono font-black tabular-nums",
           fullscreen ? "text-8xl sm:text-9xl" : "text-5xl",
@@ -67,12 +67,12 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
 
         <div className="flex w-full gap-2">
           {running ? (
-            <Button className="flex-[1.9] min-w-0" onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
+            <Button className={cn("flex-[1.9] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
               <Pause /> Pausar
             </Button>
           ) : (
             <Button
-              className="flex-[1.9] min-w-0"
+              className={cn("flex-[1.9] min-w-0", !fullscreen && "h-11")}
               onClick={() => {
                 unlockAudio();
                 if (finished) dispatch({ type: "TIMER_RESET" });
@@ -83,10 +83,10 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
               <Play /> {remaining < total && remaining > 0 ? "Seguir" : "Iniciar"}
             </Button>
           )}
-          <Button variant="secondary" className="flex-[1] min-w-0" onClick={() => dispatch({ type: "TIMER_RESET" })}>
+          <Button variant="secondary" className={cn("flex-[1] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_RESET" })}>
             <RotateCcw /> Reiniciar
           </Button>
-          <Button variant="secondary" className="flex-[0.6] min-w-0" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
+          <Button variant="secondary" className={cn("flex-[0.6] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
             +30 s
           </Button>
         </div>
