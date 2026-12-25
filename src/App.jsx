@@ -177,6 +177,13 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
   const [dayAbilityTarget, setDayAbilityTarget] = useState(null);
   const night = useNight();
   const winner = winCheck(state);
+  const gameEnded = !!winner;
+
+  useEffect(() => {
+    if (!gameEnded) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reducedMotion ? "instant" : "smooth" });
+  }, [gameEnded]);
 
   const deco = state.isNight ? nightDecorations(state, night.step, night.data) : dayDecorations(state, exec, dayAbilityPick, dayAbilityTarget);
   const alive = alivePlayers(state);
@@ -218,7 +225,7 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
             style={{ backgroundColor: TEAM_COLORS[winner.team], color: winner.team === "mal" ? "#000" : undefined }}
           title={winner.team === "bien" ? "¡Gana el equipo del Bien!" : "¡Gana el equipo del Mal!"}
           action={
-            state.winner && (
+            state.winner && !state.winner.reason?.startsWith("El Santo (") && (
               <Button size="sm" variant="secondary" onClick={() => dispatch({ type: "SET_WINNER", winner: null })}>
                 Deshacer / seguir jugando
               </Button>

@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn } from "@streamuilib/react";
+import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
 import { Gavel, Moon, Undo2, X } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { alivePlayers, byId, holdersOf, roleName, votesNeeded } from "../state/logic.js";
@@ -102,22 +102,8 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
             </Button>
           ) : (
             <>
-              <p className="text-sm font-semibold">Tocá en la ronda (o acá) a quién ejecutar:</p>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {state.players.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setExec({ target: p.id })}
-                      className={cn(
-                        "cursor-pointer truncate border-2 border-ink px-2 py-2 text-left text-sm font-semibold shadow-brutal-sm",
-                        exec.target === p.id ? "bg-pink text-on-bright" : "bg-paper-raised",
-                      )}
-                    >
-                     {!p.alive && "💀 "}{p.name}
-                    </button>
-                  ))}
-              </div>
+              <p className="text-sm font-semibold">Tocá en la ronda a quién ejecutar.</p>
+              <PlayerSelect state={state} label="Quién ejecutar" value={exec.target} onChange={(target) => setExec({ target })} placeholder="— elegir jugador —" showRole showRoleIcon deadIconFirst />
               <div className="flex gap-2">
                 <Button variant="pink" className="flex-1" disabled={!exec.target} onClick={() => execute(exec.target)}>
                   <Gavel /> {exec.target ? `Ejecutar a ${byId(state, exec.target)?.name}` : "Elegí un jugador"}

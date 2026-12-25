@@ -29,7 +29,7 @@ export function RoleChip({ roleId, className, showTeam = false }) {
   );
 }
 
-export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false, showRoleIcon = false, selectClassName }) {
+export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false, showRoleIcon = false, selectClassName, deadIconFirst = false }) {
   return (
     <Select
       aria-label={label}
@@ -41,8 +41,8 @@ export function PlayerSelect({ state, value, onChange, label, filter = () => tru
       <option value="">{placeholder}</option>
       {state.players.filter(filter).map((p) => (
         <option key={p.id} value={p.id}>
-          {p.name}{showRole && p.role ? ` (${showRoleIcon && ROLES[p.role]?.icon ? `${ROLES[p.role].icon} ` : ""}${ROLES[p.role]?.name ?? p.role})` : ""}
-          {p.alive ? "" : " 💀"}
+          {!p.alive && deadIconFirst ? "💀 " : ""}{p.name}{showRole && p.role ? ` (${showRoleIcon && ROLES[p.role]?.icon ? `${ROLES[p.role].icon} ` : ""}${ROLES[p.role]?.name ?? p.role})` : ""}
+          {!p.alive && !deadIconFirst ? " 💀" : ""}
         </option>
       ))}
     </Select>

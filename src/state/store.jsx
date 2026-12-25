@@ -102,25 +102,29 @@ function syncNightDecision(s, stepId, data, patch) {
   const holder = holders.find((p) => p.alive) ?? holders.find((p) => p.death?.n === s.night);
   if (!night.decisionActors[stepId] && holder) night.decisionActors[stepId] = holder.id;
   const actorPlayer = byId(s, night.decisionActors[stepId]);
-  const actor = roleMention(stepId, actorPlayer?.name);
+  const drunkActor = actorPlayer?.role === "borracho";
+  const actor = drunkActor
+    ? `El Borracho (creyéndose ${ROLES[stepId]?.name ?? stepId})${actorPlayer.name ? ` (${actorPlayer.name})` : ""}`
+    : roleMention(stepId, actorPlayer?.name);
+  const actorIcon = drunkActor ? ROLES.borracho.icon : ROLES[stepId]?.icon;
 
   let text = null;
-  if (stepId === "envenenador" && target) text = `🧪 ${actor} envenenó ${target}.`;
-  if (stepId === "monje" && target) text = `✝️ ${actor} protegió ${target}.`;
-  if (stepId === "criador" && target) text = `🐦 ${actor} eligió ${target}.`;
-  if (stepId === "adivina" && a && b) text = `🔮 ${actor} señaló ${a} y ${b}.`;
+  if (stepId === "envenenador" && target) text = `${actorIcon} ${actor} envenenó ${target}.`;
+  if (stepId === "monje" && target) text = `${actorIcon} ${actor} protegió ${target}.`;
+  if (stepId === "criador" && target) text = `${actorIcon} ${actor} eligió ${target}.`;
+  if (stepId === "adivina" && a && b) text = `${actorIcon} ${actor} señaló ${a} y ${b}.`;
   if (stepId === "diablillo" && target) {
-    text = `😈 ${actor} atacó ${target}${data.targetWasDead ? ", pero ya estaba muerto" : ""}.`;
+    text = `${actorIcon} ${actor} atacó ${target}${data.targetWasDead ? ", pero ya estaba muerto" : ""}.`;
   }
   if (["lavandera", "bibliotecario", "investigador"].includes(stepId)) {
     const role = ROLES[data.role];
-    if (stepId === "bibliotecario" && data.none) text = `📚 ${actor} recibió la información de que hay 0 Forasteros.`;
+    if (stepId === "bibliotecario" && data.none) text = `${actorIcon} ${actor} recibió la información de que hay 0 Forasteros.`;
     else if (a && b && role) {
       const playerWithRole = (id) => {
         const p = byId(s, id);
         return `${p.name} (${ROLES[p.role]?.name ?? "sin rol"})`;
       };
-      text = `${ROLES[stepId].icon} ${roleMention(stepId)} vió la carta de ${role.name} y se le señaló a ${playerWithRole(data.p1)} y ${playerWithRole(data.p2)}.`;
+      text = `${actorIcon} ${drunkActor ? actor : roleMention(stepId)} vió la carta de ${role.name} y se le señaló a ${playerWithRole(data.p1)} y ${playerWithRole(data.p2)}.`;
     }
   }
   if (actorPlayer?.poisoned) text = null;
@@ -136,6 +140,23 @@ function syncNightDecision(s, stepId, data, patch) {
   } else {
     log(s, text);
     night.decisionLogs[stepId] = s.log[s.log.length - 1].id;
+  }
+
+  if (stepId === "diablillo") {
+    const mayor = byId(s, data.target);
+    const destination = playerMention(s, data.redirect);
+    const redirectText = data.resolved && data.redirected && mayor?.role === "alcalde" && destination
+      ? `${ROLES.alcalde.icon} ${roleMention("alcalde", mayor.name)} redirigió el ataque ${destination}.`
+      : null;
+    const redirectEntry = s.log.find((item) => item.id === night.redirectLogId);
+    if (!redirectText) {
+      if (redirectEntry) s.log = s.log.filter((item) => item.id !== night.redirectLogId);
+      delete night.redirectLogId;
+    } else if (redirectEntry) {
+      redirectEntry.text = redirectText;
+    } else {
+      night.redirectLogId = log(s, redirectText);
+    }
   }
 }
 
@@ -221,7 +242,6 @@ function kill(s, id, cause = "manual") {
       alert(s, "warning", "Santo ejecutado… pero envenenado", `${p.name} estaba envenenado: no ocurre nada.`);
     } else {
       s.winner = { team: "mal", reason: `El Santo (${p.name}) fue ejecutado.` };
-      alert(s, "danger", "¡Gana el Mal!", `El Santo (${p.name}) fue ejecutado.`);
     }
   }
 
@@ -232,17 +252,6 @@ function clearRoleEffects(s, p) {
   if (!p) return;
 
   const clearEffects = {
-    envenenador: () => {
-      if (s.poisonerId !== p.id) return;
-
-      const t = byId(s, s.poisonTarget);
-      if (t) t.poisoned = false;
-
-      s.poisonTarget = null;
-      s.poisonerId = null;
-      log(s, "🧪 El Envenenador dejó de tener su efecto: se termina el veneno.");
-    },
-
     monje: () => {
       const monkData = s.nights?.[s.night]?.data?.monje;
       if (!monkData?.target) return;
@@ -463,6 +472,12 @@ function reducer(state, action) {
           return s;
         }
       }
+      if (s.poisonTarget) {
+        const poisonedByPoisoner = byId(s, s.poisonTarget);
+        if (poisonedByPoisoner) poisonedByPoisoner.poisoned = false;
+      }
+      s.poisonTarget = null;
+      s.poisonerId = null;
       s.isNight = true;
       s.night = s.day + 1;
       s.nights[s.night] = { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) };

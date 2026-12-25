@@ -84,7 +84,7 @@ export default function SeatCircle({
 
   const besideModerator = (index) => players.length > 1 && (index === 0 || index === players.length - 1);
 
-  const arrowPaths = arrows.flatMap(({ from, to, fromCenter, color, strokeWidth }, i) => {
+  const arrowPaths = arrows.flatMap(({ from, to, fromCenter, color, strokeWidth, noHead }, i) => {
     const toIndex = players.findIndex((p) => p.id === to);
     if (fromCenter) {
       if (toIndex < 0) return [];
@@ -117,7 +117,7 @@ export default function SeatCircle({
       const bend = token * 0.55;
       const c1 = { x: start.x + inward.x * loop - tangent.x * bend, y: start.y + inward.y * loop - tangent.y * bend };
       const c2 = { x: end.x + inward.x * loop + tangent.x * bend, y: end.y + inward.y * loop + tangent.y * bend };
-      return [{ key: `${from}-${to}-self`, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}` }];
+      return [{ key: `${from}-${to}-self`, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`, noHead }];
     }
     const start = edgeToward(a, center);
     const end = edgeToward(b, center, besideModerator(toIndex) ? 28 : 16);
@@ -156,7 +156,7 @@ export default function SeatCircle({
         if (!best || score < best.score) best = { score, c1, c2 };
       }
     }
-    return [{ key: `${from}-${to}`, d: `M ${start.x} ${start.y} C ${best.c1.x} ${best.c1.y} ${best.c2.x} ${best.c2.y} ${end.x} ${end.y}` }];
+    return [{ key: `${from}-${to}`, d: `M ${start.x} ${start.y} C ${best.c1.x} ${best.c1.y} ${best.c2.x} ${best.c2.y} ${end.x} ${end.y}`, noHead }];
   });
 
 const leftIndex = players.reduce(
@@ -304,7 +304,7 @@ const extremeIndices = new Set(
               <polygon points={path.head} fill={path.color} />
             </g>
           ) : (
-            <path key={path.key} d={path.d} fill="none" stroke={path.color ?? "var(--color-green-300, #86efac)"} strokeWidth={path.strokeWidth ?? 1.8} strokeLinecap="round" markerEnd={`url(#${arrowMarker})`} mask={`url(#${arrowMarker}-cards)`} />
+            <path key={path.key} d={path.d} fill="none" stroke={path.color ?? "var(--color-green-300, #86efac)"} strokeWidth={path.strokeWidth ?? 1.8} strokeLinecap="round" markerEnd={path.noHead ? undefined : `url(#${arrowMarker})`} mask={`url(#${arrowMarker}-cards)`} />
           ))}
         </svg>
       )}

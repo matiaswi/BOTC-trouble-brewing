@@ -55,7 +55,7 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
       </CardHeader>
       <CardContent className="flex flex-col gap-3">
         <div className={cn(
-          "border border-ink bg-paper-raised py-4 text-center font-mono font-black tabular-nums",
+          "border border-ink bg-paper-raised py-2.5 text-center font-mono font-black tabular-nums",
           fullscreen ? "text-8xl sm:text-9xl" : "text-5xl",
           finished && fullscreen && "timer-flash"
         )}>
