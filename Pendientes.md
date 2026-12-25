@@ -5,7 +5,7 @@
 SIGUIENTE PASO:
 - Ver cómo se muestra cuando el Demonio ataca al Alcalde.
 - Ver cómo se muestran los roles que actúan a la noche y los simbolos de alerta.    
-- Hay algo raro con la punta de la flecha del Espía, como si la punta de la flecha no estuviese exactamente en la punta. Revisalo.
+
 
 ULTIMO PASO:
 - Exportar estadísticas. 

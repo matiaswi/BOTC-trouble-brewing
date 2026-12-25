@@ -84,18 +84,22 @@ export default function SeatCircle({
 
   const besideModerator = (index) => players.length > 1 && (index === 0 || index === players.length - 1);
 
-  const arrowPaths = arrows.flatMap(({ from, to, fromCenter, color, strokeWidth, marker }, i) => {
+  const arrowPaths = arrows.flatMap(({ from, to, fromCenter, color, strokeWidth }, i) => {
     const toIndex = players.findIndex((p) => p.id === to);
     if (fromCenter) {
       if (toIndex < 0) return [];
       const target = centerOf(toIndex);
       const directionLength = Math.hypot(target.x - centerX, target.y - centerY) || 1;
       const start = {
-        x: centerX + ((target.x - centerX) / directionLength) * 76,
-        y: centerY + ((target.y - centerY) / directionLength) * 76,
+        x: centerX + ((target.x - centerX) / directionLength) * 96,
+        y: centerY + ((target.y - centerY) / directionLength) * 96,
       };
-      const end = edgeToward(target, { x: centerX, y: centerY }, 16);
-      return [{ key: `center-${to}`, d: `M ${start.x} ${start.y} L ${end.x} ${end.y}`, color, strokeWidth, marker }];
+      const ux = (target.x - centerX) / directionLength;
+      const uy = (target.y - centerY) / directionLength;
+      const end = edgeToward(target, { x: centerX, y: centerY }, besideModerator(toIndex) ? 28 : 18);
+      const base = { x: end.x - ux * 30, y: end.y - uy * 30 };
+      const head = `${end.x},${end.y} ${base.x - uy * 18},${base.y + ux * 18} ${base.x + uy * 18},${base.y - ux * 18}`;
+      return [{ key: `center-${to}`, d: `M ${start.x} ${start.y} L ${base.x + ux} ${base.y + uy}`, head, color, strokeWidth }];
     }
     const fromIndex = players.findIndex((p) => p.id === from);
     if (fromIndex < 0 || toIndex < 0) return [];
@@ -283,9 +287,6 @@ const extremeIndices = new Set(
             <marker id={arrowMarker} markerWidth="14" markerHeight="14" refX="14" refY="7" orient="auto" markerUnits="userSpaceOnUse">
               <path d="M 0 0 L 14 7 L 0 14 Z" fill="var(--color-green-300, #86efac)" />
             </marker>
-            <marker id={`${arrowMarker}-yellow`} markerWidth="24" markerHeight="24" refX="24" refY="12" orient="auto" markerUnits="userSpaceOnUse">
-              <path d="M 0 0 L 24 12 L 0 24 Z" fill="var(--color-lime, #c6f23a)" />
-            </marker>
             <mask id={`${arrowMarker}-cards`} maskUnits="userSpaceOnUse" x="0" y="0" width={size} height={height}>
               <rect width={size} height={height} fill="white" />
               {players.map((p, index) => {
@@ -297,8 +298,13 @@ const extremeIndices = new Set(
               })}
             </mask>
           </defs>
-          {arrowPaths.map((path) => (
-            <path key={path.key} d={path.d} fill="none" stroke={path.color ?? "var(--color-green-300, #86efac)"} strokeWidth={path.strokeWidth ?? 1.8} strokeLinecap="round" markerEnd={`url(#${path.marker === "yellow" ? `${arrowMarker}-yellow` : arrowMarker})`} mask={`url(#${arrowMarker}-cards)`} />
+          {arrowPaths.map((path) => path.head ? (
+            <g key={path.key} mask={`url(#${arrowMarker}-cards)`}>
+              <path d={path.d} fill="none" stroke={path.color} strokeWidth={path.strokeWidth} strokeLinecap="butt" />
+              <polygon points={path.head} fill={path.color} />
+            </g>
+          ) : (
+            <path key={path.key} d={path.d} fill="none" stroke={path.color ?? "var(--color-green-300, #86efac)"} strokeWidth={path.strokeWidth ?? 1.8} strokeLinecap="round" markerEnd={`url(#${arrowMarker})`} mask={`url(#${arrowMarker}-cards)`} />
           ))}
         </svg>
       )}

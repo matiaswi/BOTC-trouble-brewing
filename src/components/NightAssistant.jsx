@@ -94,7 +94,7 @@ export function nightDecorations(state, step, data) {
   const arrows = targets.filter((to) => !!from && (step?.id !== "monje" || to !== from)).map((to) => ({ from, to }));
   if (step?.id === "espia" && step.active && state.isNight) {
     for (const spy of (step.holders ?? []).filter((id) => byId(state, id)?.alive)) {
-      arrows.push({ fromCenter: true, to: spy, color: "var(--color-lime, #c6f23a)", strokeWidth: 7, marker: "yellow" });
+      arrows.push({ fromCenter: true, to: spy, color: "var(--color-lime, #c6f23a)", strokeWidth: 12 });
     }
   }
   if (step?.id === "empatica" && step.active && state.isNight) {
@@ -738,6 +738,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
 
   const monkData = state.nights[n]?.data?.monje;
   const monk = state.players.find((p) => p.role === "monje" && p.alive);
+  const protectedByMonk = !!(target && monk && !isImpaired(monk) && monkData?.target === target.id);
   let suggestion = null;
   let canDie = true;
   if (target) {
@@ -749,8 +750,8 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     } else if (!target.alive) {
       suggestion = "Este jugador ya está muerto.";
       canDie = false;
-    } else if (monk && !isImpaired(monk) && monkData?.target === target.id) {
-      suggestion = `Protegido por el Monje (${monk.name}): no muere.`;
+    } else if (protectedByMonk) {
+      suggestion = `Protegido por el ${ROLES.monje.icon} Monje (${monk.name}): no muere.`;
       canDie = false;
     } else if (target.role === "soldado" && !target.poisoned) {
       suggestion = "Es el Soldado: no muere.";
@@ -830,7 +831,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
         )
       )}
 
-      {target?.role === "alcalde" && !target.poisoned && !imp.poisoned && (
+      {target?.role === "alcalde" && !target.poisoned && !imp.poisoned && !protectedByMonk && (
         <div className="flex items-center gap-2">
           <PlayerSelect state={state} label="Redirigir a" value={redirect} onChange={setRedirect} filter={(p) => p.alive && p.id !== target.id} placeholder="— redirigir a —" className="flex-1" />
           <Button size="sm" disabled={!redirect} onClick={() => resolve(redirect, `Ataque al Alcalde redirigido: muere ${nameOf(state, redirect)}.`)}>
