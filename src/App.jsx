@@ -111,10 +111,6 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
             <h1 className="text-base font-black sm:text-lg">Blood on the Clocktower</h1>
             <div className="text-xs text-ink-muted">Trouble Brewing + Buchón - Mayordomo</div>
           </div>
-          <Badge tone={!inGame ? "paper" : state.isNight ? "violet" : "orange"} className="ml-2">
-            {state.isNight && inGame ? "🌙 " : inGame ? "☀️ " : ""}
-            {phaseLabel(state)}
-          </Badge>
           {inGame && (ticker.running || ticker.finished) && (
             <Badge tone={ticker.finished ? "pink" : "lime"} className={cn("font-mono tabular-nums", ticker.finished && "timer-flash")}>
               ⏱ {ticker.finished ? "¡TIEMPO!" : fmt(ticker.remaining)}
@@ -124,7 +120,7 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
-        <Button size="sm" variant="pink" onClick={() => setConfirm(true)}>
+        <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>
           <RefreshCcw /> Nueva partida
         </Button>
       </div>

@@ -10,7 +10,6 @@ import {
   diedThisNight,
   empathResults,
   fortuneResult,
-  inPlay,
   isGood,
   isImpaired,
   lifeChanges,
@@ -70,23 +69,34 @@ export function nightDecorations(state, step, data) {
   const selected = {};
   const marks = {};
   const add = (id, mark) => id && (marks[id] ??= []).push(mark);
+  const monkIds = nightSteps(state, state.night).find((s) => s.id === "monje")?.holders ?? [];
+  const stepActor = (step?.holders ?? []).map((id) => byId(state, id)).find((p) => p?.alive) ??
+    (step?.id === "criador" ? (step.holders ?? []).map((id) => byId(state, id)).find((p) => p?.death?.n === state.night) : null);
+  const actorPoisoned = !!stepActor?.poisoned;
 
-  if (step && SLOTS[step.id]) {
+  if (step && SLOTS[step.id] && !actorPoisoned) {
     for (const k of SLOTS[step.id]) {
       const id = data[step.id]?.[k];
-      if (id) selected[id] = selected[id] ? `${selected[id]}${SLOT_LABEL[k]}` : SLOT_LABEL[k];
+      if (id && !(step.id === "monje" && monkIds.includes(id))) selected[id] = selected[id] ? `${selected[id]}${SLOT_LABEL[k]}` : SLOT_LABEL[k];
     }
   }
 
-  add(data.monje?.target, ["✝️", "Protegido por el Monje esta noche"]);
-  add(data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
+  const monkPoisoned = monkIds.some((id) => byId(state, id)?.poisoned);
+  if (!monkPoisoned && !monkIds.includes(data.monje?.target)) add(data.monje?.target, ["✝️", "Protegido por el Monje esta noche"]);
+  const demon = state.players.find((p) => p.role === "diablillo" && p.alive);
+  if (!demon?.poisoned) add(data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
 
   const slots = step?.active && state.isNight ? SLOTS[step.id] : null;
   const from = step?.id === "criador"
     ? highlight.find((id) => byId(state, id)?.death?.n === state.night) ?? highlight[0]
     : highlight.find((id) => byId(state, id)?.alive) ?? highlight[0];
-  const targets = slots ? [...new Set(slots.map((key) => data[step.id]?.[key]).filter(Boolean))] : [];
-  const arrows = targets.filter((to) => !!from).map((to) => ({ from, to }));
+  const targets = slots && !actorPoisoned ? [...new Set(slots.map((key) => data[step.id]?.[key]).filter(Boolean))] : [];
+  const arrows = targets.filter((to) => !!from && (step?.id !== "monje" || to !== from)).map((to) => ({ from, to }));
+  if (step?.id === "espia" && step.active && state.isNight) {
+    for (const spy of (step.holders ?? []).filter((id) => byId(state, id)?.alive)) {
+      arrows.push({ fromCenter: true, to: spy, color: "var(--color-lime, #c6f23a)", strokeWidth: 7, marker: "yellow" });
+    }
+  }
   if (step?.id === "empatica" && step.active && state.isNight) {
     for (const empath of (step.holders ?? []).filter((id) => byId(state, id)?.alive)) {
       for (const neighbor of aliveNeighbors(state, empath)) arrows.push({ from: empath, to: neighbor.id });
@@ -114,6 +124,7 @@ export default function NightAssistant({ setPicker, onShow }) {
   }, [step?.id, step?.active]);
 
   const choose = (key, id) => {
+    if (step.id === "monje" && step.holders?.includes(id)) return;
     if (step.id === "envenenador") dispatch({ type: "POISON", targetId: id });
     if (step.id === "diablillo" && d.resolved) return;
     patch({ [key]: id });
@@ -220,6 +231,11 @@ export default function NightAssistant({ setPicker, onShow }) {
       </Card>
 
       <div className="flex gap-2">
+        {step.id === "_dusk" && n > 1 && (
+          <Button variant="secondary" size="lg" className="h-10" onClick={() => dispatch({ type: "RESUME_DAY" })}>
+            <Undo2 /> Día {n - 1}
+          </Button>
+        )}
         <Button variant="secondary" size="lg" onClick={() => go(-1)} disabled={idx === 0} aria-label="Paso anterior">
           <ChevronLeft />
         </Button>
@@ -233,7 +249,6 @@ export default function NightAssistant({ setPicker, onShow }) {
           </Button>
         )}
       </div>
-      <p className="text-center text-xs text-ink-muted">Atajos: ← → · Tocá los asientos de la ronda para elegir jugadores.</p>
     </div>
   );
 }
@@ -260,16 +275,17 @@ function ImpairedNote({ players }) {
   );
 }
 
-function RegistrationNote({ state, kinds = ["recluso", "espia"] }) {
+function RegistrationNote({ state, playerIds = [], kinds = ["recluso", "espia"] }) {
   const notes = [];
-    if (kinds.includes("recluso") && inPlay(state, "recluso")) {
+  const selectedRoles = playerIds.map((id) => byId(state, id)?.role);
+  if (kinds.includes("recluso") && selectedRoles.includes("recluso")) {
     notes.push(
       <>
         el <strong>Recluso</strong> puede registrarse como Minion/Demonio
       </>
     );
   }
-  if (kinds.includes("espia") && inPlay(state, "espia")) {
+  if (kinds.includes("espia") && selectedRoles.includes("espia")) {
     notes.push(
       <>
         el <strong>Espía</strong> puede registrarse como Civil/Forastero
@@ -323,14 +339,14 @@ function ShowButton({ onShow, content, label = "Mostrar al jugador" }) {
   );
 }
 
-function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false, highlight = true }) {
+function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false, showRoleIcon = false, highlight = true }) {
   const active = slot === k;
   return (
     <div className={cn("flex items-center gap-2", highlight && "border p-1.5", highlight && (active ? "border-ink bg-pink text-on-bright" : "border-transparent"))}>
       <button type="button" onClick={() => setSlot(k)} className="w-24 shrink-0 cursor-pointer text-left text-sm font-bold">
         {label} {active && <span className="text-xs font-normal">(tocá la ronda)</span>}
       </button>
-      <PlayerSelect state={state} label={label} value={d[k]} onChange={(v) => v && choose(k, v)} filter={filter} className="flex-1" showRole={showRole} />
+        <PlayerSelect state={state} label={label} value={d[k]} onChange={(v) => v && choose(k, v)} filter={filter} className="flex-1" showRole={showRole} showRoleIcon={showRoleIcon} />
     </div>
   );
 }
@@ -369,14 +385,10 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
 
   switch (step.id) {
     case "_dusk": {
-      const poisoned = state.players.filter((p) => p.poisoned);
       return (
         <>
           <Instruction>¡Todos los jugadores cierran los ojos!</Instruction>
-          <ul className="list-disc pl-5 text-sm">
-            {poisoned.length > 0 && <li>Envenenados ahora: {poisoned.map((p) => p.name).join(", ")}</li>}
-            {n === 1 && <li>1ª noche: No hay asesinatos.</li>}
-          </ul>
+          {n === 1 && <ul className="list-disc pl-5 text-sm"><li>1ª noche: No hay asesinatos.</li></ul>}
         </>
       );
     }
@@ -473,7 +485,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>Despertá al Envenenador.</Instruction>
-          <SlotPicker {...sp} label="Envenena a" k="target" />
+          <SlotPicker {...sp} label="Envenena a" k="target" showRole showRoleIcon />
           <ImpairedNote players={alive} />
         </>
       );
@@ -484,7 +496,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>Despertá al Monje. Que señale a un jugador (no a sí mismo) para protegerlo del Demonio.</Instruction>
-          <SlotPicker {...sp} label="Protege a" k="target" filter={(p) => !monkIds.includes(p.id)} />
+          <SlotPicker {...sp} label="Protege a" k="target" showRole showRoleIcon filter={(p) => !monkIds.includes(p.id)} />
           <ImpairedNote players={alive} />
         </>
       );
@@ -510,7 +522,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>El Criador de Cuervos murió esta noche: despertalo.</Instruction>
-          <SlotPicker {...sp} label="Elige a" k="target" />
+          <SlotPicker {...sp} label="Elige a" k="target" showRole showRoleIcon />
           {target && (
             <div className="flex items-center justify-between gap-2">
               <span>
@@ -519,13 +531,14 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
               <ShowButton onShow={onShow} content={{ title: target.name, big: `${ROLES[target.role].icon} ${roleName(target.role)}`, lines: [] }} label="Mostrar" />
             </div>
           )}
-          <RegistrationNote state={state} />
+          <RegistrationNote state={state} playerIds={[d.target]} />
           <ImpairedNote players={holders} />
         </>
       );
     }
 
     case "empatica": {
+      const empathNeighbors = holders.filter((p) => p.alive).flatMap((p) => aliveNeighbors(state, p.id).map((neighbor) => neighbor.id));
       return (
         <>
           <Instruction>Despertá a la Empática.</Instruction>
@@ -549,7 +562,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
               </div>
             );
           })}
-          <RegistrationNote state={state} />
+          <RegistrationNote state={state} playerIds={empathNeighbors} />
           <ImpairedNote players={alive} />
         </>
       );
@@ -560,28 +573,30 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       const real = chosen.length === 2 ? fortuneResult(state, chosen) : null;
       const redHerringPlayers = state.players.filter(
         (p) =>
+          chosen.includes(p.id) && (
           (state.redHerring && p.role === state.redHerring) ||
           p.id === state.redHerringPlayer
+          )
       );
       return (
         <>
           <Instruction>Despertá a la Adivina.</Instruction>
-          <SlotPicker {...sp} label="Jugador A" k="p1" showRole highlight={false} alwaysPrompt />
-          <SlotPicker {...sp} label="Jugador B" k="p2" showRole highlight={false} alwaysPrompt />
+          <SlotPicker {...sp} label="Jugador A" k="p1" showRole showRoleIcon highlight={false} alwaysPrompt />
+          <SlotPicker {...sp} label="Jugador B" k="p2" showRole showRoleIcon highlight={false} alwaysPrompt />
             {real !== null && <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b className="uppercase">{real}</b></p>}
           {redHerringPlayers.length > 0 && (
-            <div className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
+            <div className="flex flex-col gap-2 border border-ink bg-orange-soft p-3">
               <div className="text-sm">
                 🔮 Falso positivo:
                 {redHerringPlayers.map((p) => (
                   <div key={p.id}>
-                    <b>{p.name} ({roleName(p.role)})</b>
+                    <b>{p.name} ({ROLES[p.role]?.icon} {roleName(p.role)})</b>
                   </div>
                 ))}
               </div>
             </div>
           )}
-          <RegistrationNote state={state} kinds={["recluso"]} />
+          <RegistrationNote state={state} playerIds={chosen} kinds={["recluso"]} />
           <ImpairedNote players={alive} />
         </>
       );
@@ -600,7 +615,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
               <ShowButton onShow={onShow} content={{ title: `${ex.name} era`, big: `${ROLES[ex.role].icon} ${roleName(ex.role)}`, lines: [] }} label="Mostrar" />
             </div>
           )}
-          <RegistrationNote state={state} />
+          <RegistrationNote state={state} playerIds={[ex?.id]} />
           <ImpairedNote players={alive} />
         </>
       );
@@ -617,7 +632,6 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
       return (
         <>
           <Instruction>Despertá al Chef.</Instruction>
-          <RegistrationNote state={state} />
           <ImpairedNote players={alive} />
         </>
       );
@@ -652,7 +666,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
                 : { title: "Uno de ellos es", big: d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—", lines: [[d.p1, d.p2].filter(Boolean).map((id) => nameOf(state, id)).join("  ·  ")] }
             }
           />
-          <RegistrationNote state={state} kinds={step.id === "investigador" ? ["recluso"] : step.id === "lavandera" || step.id === "bibliotecario" ? ["espia"] : []} />
+          <RegistrationNote state={state} playerIds={[d.p1, d.p2]} kinds={step.id === "investigador" ? ["recluso"] : step.id === "lavandera" || step.id === "bibliotecario" ? ["espia"] : []} />
           <ImpairedNote players={alive} />
         </>
       );
@@ -778,9 +792,8 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
   return (
     <>
       <Instruction>Despertá al Diablillo.</Instruction>
-      <SlotPicker state={state} d={d} slot={slot} setSlot={setSlot} choose={choose} label="Ataca a" k="target" />
-      {monkData?.target && <p className="text-xs text-ink-muted">✝️ Monje protegió a {nameOf(state, monkData.target)}.</p>}
-      {suggestion && <Alert tone={canDie ? "warning" : "info"}>{suggestion}</Alert>}
+      <SlotPicker state={state} d={d} slot={slot} setSlot={setSlot} choose={choose} label="Ataca a" k="target" showRole showRoleIcon />
+      {suggestion && (!canDie || target?.role === "alcalde") && <Alert tone="info">{suggestion}</Alert>}
 
       {target && target.id === imp.id && !imp.poisoned ? (
         <div className="flex flex-col gap-2 border border-ink bg-pink-soft p-3">
@@ -803,19 +816,21 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       ) : (
         target && (
           <div className="flex flex-wrap gap-2">
-            {target.alive && (
-              <Button variant={canDie ? "pink" : "secondary"} onClick={() => resolve(target.id, `${target.name} muere.`)}>
+            {canDie && target.alive && (
+              <Button variant="pink" onClick={() => resolve(target.id, `${target.name} muere.`)}>
                 💀 Muere {target.name}
               </Button>
             )}
-            <Button variant={!canDie ? "pink" : "secondary"} onClick={() => resolve(null, "Nadie muere esta noche.")}>
-              Nadie muere
-            </Button>
+            {!canDie && (
+              <Button variant="pink" onClick={() => resolve(null, "Nadie muere esta noche.")}>
+                {imp.poisoned ? "❌ Nadie muere" : "❌ No muere"}
+              </Button>
+            )}
           </div>
         )
       )}
 
-      {target?.role === "alcalde" && !target.poisoned && (
+      {target?.role === "alcalde" && !target.poisoned && !imp.poisoned && (
         <div className="flex items-center gap-2">
           <PlayerSelect state={state} label="Redirigir a" value={redirect} onChange={setRedirect} filter={(p) => p.alive && p.id !== target.id} placeholder="— redirigir a —" className="flex-1" />
           <Button size="sm" disabled={!redirect} onClick={() => resolve(redirect, `Ataque al Alcalde redirigido: muere ${nameOf(state, redirect)}.`)}>

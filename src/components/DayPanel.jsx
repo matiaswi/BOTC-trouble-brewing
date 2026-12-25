@@ -134,12 +134,12 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
         <div className="day-panel-slide-in flex flex-col gap-3">
           <VirginCard onPick={setAbilityPick} abilityPick={abilityPick} nominator={abilityTarget} setNominator={setAbilityTarget} />
           <SlayerCard onPick={setAbilityPick} target={abilityTarget} setTarget={setAbilityTarget} abilityPick={abilityPick} />
-          <Button variant="secondary" onClick={() => (setShowAbilities(false), setAbilityPick(null))}>← Volver al timer</Button>
+          <Button size="sm" variant="secondary" onClick={() => (setShowAbilities(false), setAbilityPick(null))}>← Volver al timer</Button>
         </div>
       ) : (
         <div className="day-panel-slide-in flex flex-col gap-2">
           <TimerCard ticker={ticker} onEnterFullscreen={onEnterTimerFullscreen} />
-          {hasAbilities && <Button variant="secondary" onClick={() => setShowAbilities(true)}>Habilidades del día →</Button>}
+          {hasAbilities && <Button size="sm" variant="secondary" onClick={() => setShowAbilities(true)}>Habilidades del día →</Button>}
         </div>
       )}
 

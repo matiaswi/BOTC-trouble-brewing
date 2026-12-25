@@ -101,7 +101,8 @@ function syncNightDecision(s, stepId, data, patch) {
   const holders = holdersOf(s, stepId);
   const holder = holders.find((p) => p.alive) ?? holders.find((p) => p.death?.n === s.night);
   if (!night.decisionActors[stepId] && holder) night.decisionActors[stepId] = holder.id;
-  const actor = roleMention(stepId, byId(s, night.decisionActors[stepId])?.name);
+  const actorPlayer = byId(s, night.decisionActors[stepId]);
+  const actor = roleMention(stepId, actorPlayer?.name);
 
   let text = null;
   if (stepId === "envenenador" && target) text = `🧪 ${actor} envenenó ${target}.`;
@@ -122,6 +123,7 @@ function syncNightDecision(s, stepId, data, patch) {
       text = `${ROLES[stepId].icon} ${roleMention(stepId)} vió la carta de ${role.name} y se le señaló a ${playerWithRole(data.p1)} y ${playerWithRole(data.p2)}.`;
     }
   }
+  if (actorPlayer?.poisoned) text = null;
 
   night.decisionLogs ??= {};
   const id = night.decisionLogs[stepId];
@@ -470,6 +472,11 @@ function reducer(state, action) {
     }
     case "RESUME_NIGHT":
       s.isNight = true;
+      return s;
+    case "RESUME_DAY":
+      s.isNight = false;
+      s.day = Math.max(0, s.night - 1);
+      s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
       return s;
 
     // ----- Día: ejecución (nominaciones y votos se hacen fuera de la app) -----
