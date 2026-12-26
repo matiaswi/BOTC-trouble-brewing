@@ -49,9 +49,9 @@ export function PlayerSelect({ state, value, onChange, label, filter = () => tru
   );
 }
 
-export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placeholder = "— elegir rol —", className, nameFor }) {
+export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placeholder = "— elegir rol —", className, selectClassName, nameFor }) {
   return (
-    <Select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} frameClassName={className} className="h-10">
+    <Select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} frameClassName={className} className={cn("h-10", selectClassName)}>
       <option value="">{placeholder}</option>
       {TEAM_ORDER.map((t) => {
         const list = roles.filter((r) => ROLES[r].team === t);

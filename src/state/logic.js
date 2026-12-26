@@ -9,6 +9,14 @@ export const isDrunk = (p) => p?.role === "borracho";
 /** Borracho o envenenado: la habilidad no funciona y la info puede ser falsa. */
 export const isImpaired = (p) => !!p && (p.poisoned || isDrunk(p));
 
+/** Cartas con las que el Espía o el Recluso pueden registrarse. */
+export function registrationRoles(player) {
+  const teams = player?.role === "espia" ? ["civil", "forastero"]
+    : player?.role === "recluso" ? ["minion", "demonio"] : null;
+  if (!teams) return null;
+  return Object.keys(ROLES).filter((id) => id === player.role || teams.includes(ROLES[id].team));
+}
+
 export const byId = (state, id) => state.players.find((p) => p.id === id);
 export const nameOf = (state, id) => byId(state, id)?.name ?? "—";
 export const roleName = (id) => (id ? ROLES[id]?.name : "—");
@@ -292,7 +300,7 @@ export function nightSteps(state, n) {
       if (!minions.length) continue;
       steps.push({
         id,
-        title: "Reconocimiento del Mal",
+        title: "Reconocimiento del equipo del Mal",
         icon: "😈👥",
         holders: minions.map((p) => p.id),
         active: true,
@@ -304,7 +312,7 @@ export function nightSteps(state, n) {
       if (!demons.length) continue;
       steps.push({
         id,
-        title: "Info del Demonio",
+        title: "Bluffs del Demonio",
         icon: "😈",
         holders: demons.map((p) => p.id),
         active: true,
@@ -318,7 +326,7 @@ export function nightSteps(state, n) {
 
       steps.push({
         id,
-        title: "Info de los Minions",
+        title: "Bluffs de los Minions",
         icon: "👥",
         holders: minions.map((p) => p.id),
         active: true,

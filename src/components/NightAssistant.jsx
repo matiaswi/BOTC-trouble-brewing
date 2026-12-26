@@ -17,6 +17,7 @@ import {
   sameBluffs,
   nameOf,
   nightSteps,
+  registrationRoles,
   roleName,
   suggestPingInfo,
   teamOf,
@@ -85,8 +86,11 @@ export function nightDecorations(state, step, data) {
     }
   }
 
-  const monkPoisoned = monkIds.some((id) => byId(state, id)?.poisoned);
-  if (!monkPoisoned && !monkIds.includes(data.monje?.target)) add(data.monje?.target, ["✝️", "Protegido por el Monje esta noche"]);
+  const monkActor = byId(state, state.nights?.[state.night]?.decisionActors?.monje) ??
+    monkIds.map((id) => byId(state, id)).find((p) => p?.alive);
+  if (monkActor && !isImpaired(monkActor) && !monkIds.includes(data.monje?.target)) {
+    add(data.monje?.target, ["✝️", "Protegido por el Monje esta noche"]);
+  }
   const demon = state.players.find((p) => p.role === "diablillo" && p.alive);
   if (!demon?.poisoned) add(data.diablillo?.redirect ?? data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
 
@@ -152,7 +156,9 @@ export default function NightAssistant({ setPicker, onShow }) {
     if (step.id === "diablillo" && d.resolved) return;
     patch(step.id === "diablillo" && key === "target" && d.target !== id
       ? { [key]: id, redirect: null }
-      : { [key]: id });
+      : step.id === "criador" && key === "target" && d.target !== id
+        ? { [key]: id, shownRole: null, shownFor: null }
+        : { [key]: id });
     const keys = SLOTS[step.id];
     const next = keys[keys.indexOf(key) + 1];
     setSlot(next ?? key);
@@ -364,6 +370,18 @@ function ShowButton({ onShow, content, label = "Mostrar al jugador" }) {
   );
 }
 
+function RevealRoleSelect({ actor, subject, value, onChange }) {
+  const impaired = isImpaired(actor);
+  const roles = registrationRoles(subject);
+  if (!impaired && !roles) return null;
+  return (
+    <div className="flex flex-col gap-1">
+      <span className="text-sm font-bold">Elegí el rol a mostrar:</span>
+      <RoleSelect label="Elegí el rol a mostrar:" roles={impaired ? undefined : roles} value={value} placeholder="- elegir rol -" onChange={onChange} className="bg-pink text-black" selectClassName="bg-pink text-black" />
+    </div>
+  );
+}
+
 function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false, showRoleIcon = false, highlight = true }) {
   const active = slot === k;
   return (
@@ -544,19 +562,24 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
 
     case "criador": {
       const target = byId(state, d.target);
+      const actor = holders.find((p) => p.death?.when === "noche" && p.death?.n === n) ?? alive[0];
+      const hasSelector = isImpaired(actor) || !!registrationRoles(target);
       return (
         <>
           <Instruction>El Criador de Cuervos murió esta noche: despertalo.</Instruction>
           <ImpairedNote players={holders} />
           <SlotPicker {...sp} label="Elige a" k="target" showRole showRoleIcon />
           {target && (
+            <>
             <div className="text-center text-xl">
-              <span>
-                Rol real: <RoleChip roleId={target.role} />
+              <span className={cn(!hasSelector && "inline-block border border-ink bg-pink px-2 py-1 text-on-bright")}>
+                {hasSelector ? "Rol real:" : "Rol a mostrar:"} <RoleChip roleId={target.role} />
               </span>
             </div>
+            <RevealRoleSelect actor={actor} subject={target} value={!d.shownFor || d.shownFor === target.id ? d.shownRole : null} onChange={(shownRole) => patch({ shownRole, shownFor: target.id })} />
+            </>
           )}
-          <RegistrationNote state={state} playerIds={[d.target]} />
+          {!isImpaired(actor) && <RegistrationNote state={state} playerIds={[d.target]} />}
         </>
       );
     }
@@ -628,18 +651,22 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
 
     case "sepulturero": {
       const ex = byId(state, state.lastExecution?.id);
+      const hasSelector = isImpaired(alive[0]) || !!registrationRoles(ex);
       return (
         <>
           <Instruction>Despertá al Sepulturero. Mostrale la carta del rol del jugador{ex && <> (<b>{ex.name}</b>)</>} ejecutado hoy:</Instruction>
           <ImpairedNote players={alive} />
           {ex && (
+            <>
             <div className="text-center text-xl">
-              <span>
-                Rol real: <RoleChip roleId={ex.role} />
+              <span className={cn(!hasSelector && "inline-block border border-ink bg-pink px-2 py-1 text-on-bright")}>
+                {hasSelector ? "Rol real:" : "Rol a mostrar:"} <RoleChip roleId={ex.role} />
               </span>
             </div>
+            <RevealRoleSelect actor={alive[0]} subject={ex} value={!d.shownFor || d.shownFor === ex.id ? d.shownRole : null} onChange={(shownRole) => patch({ shownRole, shownFor: ex.id })} />
+            </>
           )}
-          <RegistrationNote state={state} playerIds={[ex?.id]} />
+          {!isImpaired(alive[0]) && <RegistrationNote state={state} playerIds={[ex?.id]} />}
         </>
       );
     }

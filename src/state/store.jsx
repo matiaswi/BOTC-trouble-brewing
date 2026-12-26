@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
-import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf } from "./logic.js";
+import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf, registrationRoles } from "./logic.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -93,13 +93,15 @@ function syncNightDecision(s, stepId, data, patch) {
   const target = playerMention(s, data.target);
   const a = playerMention(s, data.p1);
   const b = playerMention(s, data.p2);
-  const relevant = ["target", "p1", "p2", "role", "none", "resolved"].some((key) => key in patch);
+  const relevant = ["target", "p1", "p2", "role", "none", "resolved", "shownRole"].some((key) => key in patch);
   if (!relevant) return;
 
   const night = s.nights[s.night];
   night.decisionActors ??= {};
   const holders = holdersOf(s, stepId);
-  const holder = holders.find((p) => p.alive) ?? holders.find((p) => p.death?.n === s.night);
+  const holder = stepId === "criador"
+    ? holders.find((p) => p.death?.when === "noche" && p.death?.n === s.night) ?? holders.find((p) => p.alive)
+    : holders.find((p) => p.alive) ?? holders.find((p) => p.death?.n === s.night);
   if (!night.decisionActors[stepId] && holder) night.decisionActors[stepId] = holder.id;
   const actorPlayer = byId(s, night.decisionActors[stepId]);
   const drunkActor = actorPlayer?.role === "borracho";
@@ -142,6 +144,31 @@ function syncNightDecision(s, stepId, data, patch) {
     night.decisionLogs[stepId] = s.log[s.log.length - 1].id;
   }
 
+  if (stepId === "criador" || stepId === "sepulturero") {
+    const revealedPlayer = stepId === "criador" ? byId(s, data.target)
+      : s.lastExecution?.day === s.night - 1 ? byId(s, s.lastExecution.id) : null;
+    const selectedRole = !data.shownFor || data.shownFor === revealedPlayer?.id ? data.shownRole : null;
+    const possibleRoles = registrationRoles(revealedPlayer);
+    const shownId = isImpaired(actorPlayer) ? selectedRole
+      : possibleRoles ? (possibleRoles.includes(selectedRole) ? selectedRole : null) : revealedPlayer?.role;
+    const shown = revealedPlayer && actorPlayer ? ROLES[shownId] : null;
+    const subject = revealedPlayer ? `${revealedPlayer.name} (${ROLES[revealedPlayer.role]?.name ?? "sin rol"})` : null;
+    const revealText = shown && subject
+      ? `${actorIcon} ${actor} vio la carta de ${shown.icon} ${shown.name} ante ${stepId === "sepulturero" ? " " : ""}${subject}.`
+      : null;
+    night.revealLogs ??= {};
+    const revealId = night.revealLogs[stepId];
+    const revealEntry = s.log.find((item) => item.id === revealId);
+    if (!revealText) {
+      if (revealEntry) s.log = s.log.filter((item) => item.id !== revealId);
+      delete night.revealLogs[stepId];
+    } else if (revealEntry) {
+      revealEntry.text = revealText;
+    } else {
+      night.revealLogs[stepId] = log(s, revealText);
+    }
+  }
+
   if (stepId === "diablillo") {
     const mayor = byId(s, data.target);
     const destination = playerMention(s, data.redirect);
@@ -167,6 +194,12 @@ function recordPreparedPing(s) {
   if (["lavandera", "bibliotecario", "investigador"].includes(id) && data) {
     syncNightDecision(s, id, data, { role: true });
   }
+  if (id === "sepulturero") recordSepultureroReveal(s, id);
+}
+
+function recordSepultureroReveal(s, stepId) {
+  if (stepId !== "sepulturero" || !nightSteps(s, s.night).some((step) => step.id === stepId && step.active)) return;
+  syncNightDecision(s, stepId, s.nights[s.night]?.data?.[stepId] ?? {}, { shownRole: true });
 }
 
 function alert(s, tone, title, text, actions, surfaceTone, cancelAction) {
@@ -176,6 +209,7 @@ function alert(s, tone, title, text, actions, surfaceTone, cancelAction) {
 function changePlayerRole(s, p, roleId) {
   if (!p || p.role === roleId) return;
   const previousRole = p.role;
+  clearRoleEffects(s, p);
   p.role = roleId;
   if (s.phase !== "game" || !previousRole || !roleId) return;
   const currentStep = s.nights?.[s.night]?.stepId;
@@ -250,6 +284,14 @@ function kill(s, id, cause = "manual") {
 
 function clearRoleEffects(s, p) {
   if (!p) return;
+
+  // El veneno pertenece al jugador que lo aplicó, incluso si luego cambia de rol.
+  if (s.poisonerId === p.id) {
+    const target = byId(s, s.poisonTarget);
+    if (target) target.poisoned = false;
+    s.poisonTarget = null;
+    s.poisonerId = null;
+  }
 
   const clearEffects = {
     monje: () => {
@@ -383,6 +425,7 @@ function reducer(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = action.step;
       s.nights[s.night].stepId = action.stepId ?? null;
+      recordSepultureroReveal(s, action.stepId);
       if (action.stepId === "_dawn") {
         s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
       }
@@ -396,6 +439,7 @@ function reducer(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = next;
       s.nights[s.night].stepId = steps[next].id;
+      recordSepultureroReveal(s, steps[next].id);
       if (steps[next].id === "_dawn") s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
       return s;
     }
@@ -441,7 +485,6 @@ function reducer(state, action) {
       const np = byId(s, action.newId);
 
       if (np) {
-        clearRoleEffects(s, np);
         np.formerRole = np.role;
         changePlayerRole(s, np, "diablillo");
         log(s, `😈 ${np.name} (${ROLES[np.formerRole]?.name}) es el nuevo Diablillo.`);
@@ -600,7 +643,10 @@ function reducer(state, action) {
     case "TOGGLE_POISON": {
       const p = byId(s, action.id);
       p.poisoned = !p.poisoned;
-      if (!p.poisoned && s.poisonTarget === p.id) s.poisonTarget = null;
+      if (!p.poisoned && s.poisonTarget === p.id) {
+        s.poisonTarget = null;
+        s.poisonerId = null;
+      }
       return s;
     }
     case "SET_NOTE": {
@@ -613,10 +659,6 @@ function reducer(state, action) {
       const p = byId(s, action.id);
       if (!p) return state;
       const previousRole = p.role;
-
-      if (p.role !== action.roleId) {
-        clearRoleEffects(s, p);
-      }
 
       changePlayerRole(s, p, action.roleId);
       p.drunkAs = action.roleId === "borracho" ? action.drunkAs ?? p.drunkAs : null;
