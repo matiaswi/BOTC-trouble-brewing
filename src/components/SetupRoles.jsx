@@ -147,7 +147,7 @@ function BagStep() {
     <>
     <SetupCatalog>
       <Button variant="blue" size="sm" onClick={randomBag}>
-        <Dices /> Bolsa al azar
+        <Dices /> Set-up al azar
       </Button>
       <Button variant="secondary" size="sm" onClick={() => (dispatch({ type: "SET", key: "bag", value: [] }), dispatch({ type: "SET", key: "drunkToken", value: null }))}>
         <Eraser /> Vaciar
@@ -229,6 +229,7 @@ function SetupCatalog({ children }) {
   const { state, dispatch } = useStore();
   const [open, setOpen] = useState(false);
   const [matchingOnly, setMatchingOnly] = useState(true);
+  const [allowAnyCount, setAllowAnyCount] = useState(false);
   const [filters, setFilters] = useState({ civiles: "", forasteros: "", minions: "", demonio: "", autor: "" });
   const count = state.players.length;
   const filterFields = [
@@ -238,6 +239,7 @@ function SetupCatalog({ children }) {
   const filterValues = (setup, key) => Array.isArray(setup[key]) ? setup[key] : [setup[key]];
   const entries = SETUPS.filter((setup) => (!matchingOnly || setup.jugadores === count) &&
     filterFields.every(([key]) => !filters[key] || filterValues(setup, key).includes(filters[key])));
+  if (!matchingOnly) entries.sort((a, b) => a.jugadores - b.jugadores);
   const hasModifiedFilters = Object.values(filters).some(Boolean);
   const clearFilters = () => {
     setFilters({ civiles: "", forasteros: "", minions: "", demonio: "", autor: "" });
@@ -263,10 +265,16 @@ function SetupCatalog({ children }) {
             <CardDescription>Podés modificar los roles después de cargar un determinado set-up.</CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
-            <label className="flex items-center gap-2 text-sm">
-              <input type="checkbox" checked={matchingOnly} onChange={(e) => setMatchingOnly(e.target.checked)} />
-              Mostrar solo set-ups para {count} jugadores
-            </label>
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={matchingOnly} onChange={(e) => setMatchingOnly(e.target.checked)} />
+                Mostrar solo set-ups para {count} jugadores
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={allowAnyCount} onChange={(e) => setAllowAnyCount(e.target.checked)} />
+                Permitir cargar set-ups con cualquier cantidad de jugadores
+              </label>
+            </div>
             <div className="flex items-center gap-3 overflow-x-auto pb-2">
               {filterFields.map(([key, label, team]) => {
                 const values = [...new Set(SETUPS.flatMap((setup) => filterValues(setup, key)))];
@@ -293,8 +301,8 @@ function SetupCatalog({ children }) {
                     {[setup.civiles, setup.forasteros, setup.minions, [setup.demonio]].map((ids, i) => <td key={i} className={`border border-ink p-2 ${i > 0 ? "text-center" : ""}`}>{roleList(ids)}</td>)}
                     <td className="border border-ink p-2 text-center">{setup.autor}</td>
                     <td className="border border-ink p-2">{setup.observaciones}</td>
-                    <td className="border border-ink p-2"><Button size="sm" className="min-w-[110px]" disabled={setup.jugadores !== count} onClick={() => {
-                      dispatch({ type: "LOAD_SETUP", roles: setupRoles(setup) });
+                    <td className="border border-ink p-2"><Button size="sm" className="min-w-[110px]" disabled={!allowAnyCount && setup.jugadores !== count} onClick={() => {
+                      dispatch({ type: "LOAD_SETUP", roles: setupRoles(setup), drunkAs: setup.borrachoComo });
                       setOpen(false);
                     }}>Cargar</Button></td>
                   </tr>

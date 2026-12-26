@@ -365,7 +365,7 @@ function reducer(state, action) {
 
     case "LOAD_SETUP": {
       s.bag = [...action.roles];
-      s.drunkToken = null;
+      s.drunkToken = action.drunkAs ?? null;
       s.redHerring = null;
       s.demonBluffs = [];
       s.minionBluffs = [];

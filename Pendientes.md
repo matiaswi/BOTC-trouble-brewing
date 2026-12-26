@@ -1,11 +1,8 @@
 
 
-
-
 SIGUIENTES PASO:
-- Exportar estadísticas. 
-- Incorporarle los Set-ups pre-armados que tenemos.
 - Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.
+- Exportar estadísticas (ver lo que hizo Maxi --  https://github.com/MPyrst/blood-on-the-vibetower  )
 
 EXTRAS:
 - Incorporar que a la noche la música comience automáticamente.
