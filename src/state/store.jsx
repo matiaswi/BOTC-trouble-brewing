@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
-import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf, registrationRoles } from "./logic.js";
+import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf, registrationRoles, winCheck } from "./logic.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -311,7 +311,7 @@ function clearRoleEffects(s, p) {
 // Reducer
 // ---------------------------------------------------------------------------
 
-function reducer(state, action) {
+function reduceState(state, action) {
   if (action.type === "HYDRATE") return action.state;
   const s = structuredClone(state);
 
@@ -696,7 +696,6 @@ function reducer(state, action) {
     // ----- Otros -----
     case "SET_WINNER":
       s.winner = action.winner;
-      if (action.winner) log(s, `🏁 Gana el ${action.winner.team === "bien" ? "Bien" : "Mal"}: ${action.winner.reason}`);
       return s;
     case "DISMISS_ALERT":
       s.alerts = s.alerts.filter((a) => a.id !== action.id);
@@ -747,6 +746,16 @@ function reducer(state, action) {
       console.warn("Acción desconocida", action);
       return state;
   }
+}
+
+function reducer(state, action) {
+  const next = reduceState(state, action);
+  if (action.type === "HYDRATE" || next === state) return next;
+  const winner = winCheck(next);
+  if (winner && !winCheck(state)) {
+    log(next, winner.team === "bien" ? "🔵 ¡Gana el equipo del Bien! 🔵" : "🔴 ¡Gana el equipo del Mal! 🔴");
+  }
+  return next;
 }
 
 // ---------------------------------------------------------------------------

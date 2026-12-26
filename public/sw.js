@@ -2,7 +2,7 @@
 // - Navegaciones: primero la red (así cada deploy nuevo se ve enseguida); sin conexión, el index cacheado.
 // - Resto de archivos propios (assets con hash, íconos, manifest): primero el caché.
 // Subir CACHE de versión solo si cambia esta lógica; los assets nuevos se cachean solos.
-const CACHE = "torre-reloj-v1";
+const CACHE = "torre-reloj-v2";
 const SHELL = ["./", "./manifest.webmanifest", "./icon.svg", "./icon-192.png", "./icon-512.png"];
 
 self.addEventListener("install", (event) => {
@@ -21,6 +21,8 @@ self.addEventListener("activate", (event) => {
 self.addEventListener("fetch", (event) => {
   const req = event.request;
   if (req.method !== "GET") return;
+  // Las solicitudes parciales de audio deben conservar su respuesta Range.
+  if (req.headers.has("range")) return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin) return;
 

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Dialog, Tabs, cn } from "@streamuilib/react";
-import { Moon, RefreshCcw, Sun } from "lucide-react";
+import { Moon, RefreshCcw, Sun, Volume2, VolumeX } from "lucide-react";
 import { useStore, loadSettings, saveSettings } from "./state/store.jsx";
 import { alivePlayers, isEvil, phaseLabel, votesNeeded, winCheck } from "./state/logic.js";
 import SetupSeats from "./components/SetupSeats.jsx";
@@ -11,6 +11,7 @@ import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
 import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAM_COLORS } from "./data/roles.js";
+import { useNightMusic } from "./hooks/useNightMusic.js";
 
 export default function App() {
   const { state } = useStore();
@@ -22,6 +23,7 @@ export default function App() {
     saveSettings(s);
   };
   const ticker = useTimerTicker();
+  const music = useNightMusic(state.phase === "game" && state.isNight, state.phase !== "seats");
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", !!settings.dark);
@@ -71,6 +73,7 @@ export default function App() {
             settings={settings}
             setSettings={setSettings}
             ticker={ticker}
+            music={music}
             confirm={confirm}
             setConfirm={setConfirm}
           />
@@ -96,7 +99,7 @@ export default function App() {
 
 // ---------------------------------------------------------------------------
 
-function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
+function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
   const { state, dispatch } = useStore();
   const inGame = state.phase === "game";
 
@@ -117,6 +120,10 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
             </Badge>
           )}
         </div>
+        <Button size="sm" variant={music.status === "blocked" ? "pink" : "secondary"} disabled={music.status === "loading"} onClick={music.toggle} aria-pressed={music.enabled}>
+          {music.status === "blocked" ? <span aria-hidden="true">🔊</span> : music.enabled ? <Volume2 /> : <VolumeX />}
+          {music.status === "loading" ? "Cargando música…" : music.status === "error" ? "Reintentar música" : music.status === "blocked" ? "Activar música automática" : "Música"}
+        </Button>
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
@@ -135,6 +142,7 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
                   className="min-w-[200px]"
                   disabled={!state.players.length}
                   onClick={() => {
+                    music.stopNow(true);
                     dispatch({ type: "NEW_GAME", keepPlayers: true });
                     setConfirm(false);
                   }}
@@ -144,6 +152,7 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
                 <Button
                   variant="secondary"
                   onClick={() => {
+                    music.stopNow(true);
                     dispatch({ type: "NEW_GAME", keepPlayers: false });
                     setConfirm(false);
                   }}
