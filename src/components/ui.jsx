@@ -120,11 +120,11 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
 export function CountPill({ label, value, expected, tone }) {
   const ok = value === expected;
   return (
-    <div className={cn("flex flex-col items-center border border-ink px-3 py-1.5 shadow-brutal-sm", ok ? "bg-lime-soft" : "bg-orange-soft")}>
+    <div className={cn("flex flex-col items-center border border-ink px-3 py-1.5 shadow-brutal-sm", ok ? "bg-emerald-600 text-white" : "bg-orange-200 text-orange-950")}>
       <span className="text-xs font-bold uppercase">{label}</span>
       <span className="text-xl font-black">
         {value}
-        <span className="text-sm font-semibold text-ink-muted">/{expected}</span>
+        <span className="text-sm font-semibold">/{expected}</span>
       </span>
     </div>
   );

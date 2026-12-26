@@ -131,10 +131,8 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
         title="¿Empezar una nueva partida?"
         footer={
               <div className="flex w-full justify-center gap-2">
-                <Button variant="secondary" onClick={() => setConfirm(false)}>
-                  Cancelar
-                </Button>
                 <Button
+                  className="min-w-[200px]"
                   disabled={!state.players.length}
                   onClick={() => {
                     dispatch({ type: "NEW_GAME", keepPlayers: true });
@@ -144,13 +142,16 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
                   Misma ronda
                 </Button>
                 <Button
-                  variant="pink"
+                  variant="secondary"
                   onClick={() => {
                     dispatch({ type: "NEW_GAME", keepPlayers: false });
                     setConfirm(false);
                   }}
                 >
                   Borrar todo
+                </Button>
+                <Button variant="secondary" onClick={() => setConfirm(false)}>
+                  Cancelar
                 </Button>
               </div>
             }

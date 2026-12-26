@@ -5,6 +5,7 @@
 SIGUIENTES PASO:
 - Exportar estadísticas. 
 - Incorporarle los Set-ups pre-armados que tenemos.
+- Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.
 
 EXTRAS:
 - Incorporar que a la noche la música comience automáticamente.

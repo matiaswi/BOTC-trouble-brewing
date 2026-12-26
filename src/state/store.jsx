@@ -363,6 +363,18 @@ function reducer(state, action) {
       return s;
     }
 
+    case "LOAD_SETUP": {
+      s.bag = [...action.roles];
+      s.drunkToken = null;
+      s.redHerring = null;
+      s.demonBluffs = [];
+      s.minionBluffs = [];
+      s.minionBluffsByRole = {};
+      s.minionBluffMode = "shared";
+      s.firstNightPrep = {};
+      return s;
+    }
+
     case "ASSIGN": {
       for (const p of s.players) {
         if (p.role === action.roleId) {
