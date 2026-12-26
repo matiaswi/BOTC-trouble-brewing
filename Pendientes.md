@@ -2,9 +2,8 @@
 
 
 
-ULTIMO PASO:
+SIGUIENTES PASO:
 - Exportar estadísticas. 
-- Chequear contra nuestro Excel (por ejemplo el orden de despertar).
 - Incorporarle los Set-ups pre-armados que tenemos.
 
 EXTRAS:

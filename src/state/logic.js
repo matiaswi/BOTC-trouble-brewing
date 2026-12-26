@@ -427,7 +427,7 @@ export function winCheck(state) {
   }
   const alive = alivePlayers(state);
   if (alive.length <= 2 && alive.some((p) => p.role === "diablillo")) {
-    return { team: "mal", reason: "Quedan solo 2 jugadores vivos y uno es el Demonio." };
+    return { team: "mal", reason: "Quedan solo 2 jugadores vivos." };
   }
   return null;
 }
