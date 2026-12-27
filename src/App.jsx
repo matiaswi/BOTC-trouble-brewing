@@ -11,6 +11,7 @@ import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
 import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAM_COLORS } from "./data/roles.js";
+import { SCRIPTS, enabledScriptId } from "./data/scripts.js";
 import { useNightMusic } from "./hooks/useNightMusic.js";
 
 export default function App() {
@@ -122,7 +123,7 @@ function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
           </span>
           <div className="leading-tight">
             <h1 className="text-base font-black sm:text-lg">Blood on the Clocktower</h1>
-            <div className="text-xs text-ink-muted">Trouble Brewing + Buchón - Mayordomo</div>
+            <div className="text-xs text-ink-muted">{SCRIPTS.find((s) => s.id === enabledScriptId(state.scriptId))?.name}</div>
           </div>
           {inGame && (ticker.running || ticker.finished) && (
             <Badge tone={ticker.finished ? "pink" : "lime"} className={cn("font-mono tabular-nums", ticker.finished && "timer-flash")}>

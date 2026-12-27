@@ -133,6 +133,16 @@ export const ROLES = {
     icon: "🗣️",
     ability: "La presencia del Buchón en la partida hace que, durante la primera noche, a cada MINION se le informen 3 roles del equipo del Bien (CIVILES o FORASTEROS) que no están en juego.",
   },
+  mayordomo: {
+    name: "Mayordomo",
+    team: "forastero",
+    icon: "🛎️",
+    ability: `Cada noche deberá elegir a un jugador (distinto de sí mismo), que será su Amo. Durante el día siguiente, en cada una de las votaciones, el Mayordomo podrá levantar la mano para votar únicamente en estos 2 casos:
+- Si su Amo ya votó positivamente: es decir, si el voto del Amo fue computado.
+- Si su Amo aún no votó pero tiene la mano levantada. Si el Amo tiene la mano levantada pero en un determinado momento la baja, el Mayordomo deberá inmediatamente bajar también la mano.
+El Mayordomo nunca está obligado a votar, pero depende de su Amo para poder hacerlo.
+(La habilidad del Mayordomo continúa funcionando incluso si el jugador está borracho o envenenado).`,
+  },
   recluso: {
     name: "Recluso",
     team: "forastero",

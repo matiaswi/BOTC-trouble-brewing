@@ -1,6 +1,10 @@
 import { Badge, Select, cn } from "@streamuilib/react";
 import { ROLES, TEAMS, TEAM_ORDER, ROLE_IDS } from "../data/roles.js";
 
+export function RoleAbility({ roleId }) {
+  return <div className="whitespace-pre-line text-sm">{ROLES[roleId]?.ability}</div>;
+}
+
 export function TeamBadge({ team, className }) {
   if (!team) return null;
 

@@ -1,4 +1,5 @@
 import { ROLES, TEAMS, rolesOfTeam } from "../data/roles.js";
+import { scriptRoles, scriptRolesOfTeam } from "../data/scripts.js";
 
 export const teamOf = (p) => (p?.role ? ROLES[p.role].team : null);
 export const alignmentOf = (p) => p?.alignment === "bien" || p?.alignment === "mal" ? p.alignment :
@@ -10,11 +11,11 @@ export const isDrunk = (p) => p?.role === "borracho";
 export const isImpaired = (p) => !!p && (p.poisoned || isDrunk(p));
 
 /** Cartas con las que el Espía o el Recluso pueden registrarse. */
-export function registrationRoles(player) {
+export function registrationRoles(player, scriptId) {
   const teams = player?.role === "espia" ? ["civil", "forastero"]
     : player?.role === "recluso" ? ["minion", "demonio"] : null;
   if (!teams) return null;
-  return Object.keys(ROLES).filter((id) => id === player.role || teams.includes(ROLES[id].team));
+  return scriptRoles(scriptId).filter((id) => id === player.role || teams.includes(ROLES[id].team));
 }
 
 export const byId = (state, id) => state.players.find((p) => p.id === id);
@@ -34,7 +35,7 @@ export const believedRole = (p) => (p?.role === "borracho" && p.drunkAs ? p.drun
 /** Opciones de los selectores de información de la primera noche. */
 export const pingDisplayRoles = (team) => rolesOfTeam(team);
 export const isDrunkPing = (state, id) => state.bag.includes("borracho") && state.drunkToken === id && !state.bag.includes(id);
-export const pingShownRoles = (state, team, id) => pingDisplayRoles(team)
+export const pingShownRoles = (state, team, id) => scriptRolesOfTeam(state.scriptId, team)
   .filter((role) => isDrunkPing(state, id) || state.firstNightPrep?.[id]?.unrestricted || (role !== id && state.bag.includes(role)));
 export const pingTargetRoles = (state, actor) => state.bag.filter((role) =>
   role !== actor && !(role === "borracho" && state.drunkToken === actor));
@@ -189,7 +190,7 @@ export function sameBluffs(a, b) {
 /** Roles buenos que no están en la bolsa ni como falso rol del Borracho. */
 export function goodRolesNotInPlay(state) {
   const used = new Set([...state.bag, state.drunkToken].filter(Boolean));
-  return [...rolesOfTeam("civil"), ...rolesOfTeam("forastero")].filter((r) => !used.has(r));
+  return [...scriptRolesOfTeam(state.scriptId, "civil"), ...scriptRolesOfTeam(state.scriptId, "forastero")].filter((r) => !used.has(r));
 }
 
 /**
@@ -209,7 +210,7 @@ export function suggestPingInfo(state, team, receiverId) {
     return { p1: pair[0], p2: pair[1], role: t.role };
   }
   // Info falsa: un rol del equipo y 2 jugadores que no lo tienen.
-  const role = pick(rolesOfTeam(team));
+  const role = pick(scriptRolesOfTeam(state.scriptId, team));
   const pair = shuffle(others.filter((p) => p.role !== role)).slice(0, 2);
   return { p1: pair[0]?.id, p2: pair[1]?.id, role, fake: true };
 }
@@ -231,6 +232,7 @@ const FIRST_NIGHT = [
   "chef",
   "empatica",
   "adivina",
+  "mayordomo",
   "_rose",
   "_dawn",
 ];
@@ -246,6 +248,7 @@ const OTHER_NIGHTS = [
   "sepulturero",
   "empatica",
   "adivina",
+  "mayordomo",
   "_rose",
   "_dawn",
 ];

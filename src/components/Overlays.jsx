@@ -2,6 +2,7 @@ import { useEffect, useRef } from "react";
 import { Alert, Badge, Button, Dialog, Input, Switch, Textarea } from "@streamuilib/react";
 import { useStore } from "../state/store.jsx";
 import { ROLES, rolesOfTeam, TEAM_COLORS } from "../data/roles.js";
+import { scriptRoles } from "../data/scripts.js";
 import { alignmentOf, byId, inPlay, isEvil, isGood } from "../state/logic.js";
 import { RoleSelect, TeamBadge } from "./ui.jsx";
 
@@ -90,7 +91,7 @@ export function PlayerDialog({ playerId, onClose }) {
   const civils = rolesOfTeam("civil");
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${seat}. ${p.name}`} description={role ? role.ability : "Sin rol asignado"} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${seat}. ${p.name}`} description={role ? <span className={p.role === "mayordomo" ? "whitespace-pre-line" : undefined}>{role.ability}</span> : "Sin rol asignado"} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {role && <TeamBadge team={role.team} />}
@@ -100,7 +101,7 @@ export function PlayerDialog({ playerId, onClose }) {
             </Badge>
           )}
           {p.formerRole && <Badge tone="paper">antes: {ROLES[p.formerRole].name}</Badge>}
-          {!p.alive && <Badge tone="paper">💀 {p.death?.cause ?? "muerto"}</Badge>}
+          {!p.alive && <Badge tone="paper">💀 MUERTO</Badge>}
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -111,7 +112,7 @@ export function PlayerDialog({ playerId, onClose }) {
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Rol
-            <RoleSelect label="Rol" value={p.role} onChange={(v) => dispatch({ type: "CHANGE_ROLE", id: p.id, roleId: v })} />
+            <RoleSelect label="Rol" roles={scriptRoles(state.scriptId)} value={p.role} onChange={(v) => dispatch({ type: "CHANGE_ROLE", id: p.id, roleId: v })} />
           </label>
           {p.role === "borracho" && (
             <label className="flex flex-col gap-1 text-sm font-semibold">

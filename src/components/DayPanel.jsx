@@ -4,11 +4,14 @@ import { Gavel, Moon, Undo2, X } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { alivePlayers, byId, holdersOf, roleName, votesNeeded, winCheck } from "../state/logic.js";
 import { PlayerSelect } from "./ui.jsx";
+import { ROLES } from "../data/roles.js";
 import TimerCard from "./Timer.jsx";
 
 /** Marcas para la ronda durante el día: el jugador elegido para ejecutar. */
 export function dayDecorations(state, exec, abilityPick, abilityTarget) {
   const selected = {};
+  const marks = {};
+  if (state.mayordomoTargetId) marks[state.mayordomoTargetId] = [["🛎️", "Amo elegido por el Mayordomo"]];
   if (exec?.target) selected[exec.target] = "⚖️";
   if (abilityTarget && abilityPick) selected[abilityTarget] = abilityPick === "slayer" ? "🏹" : "🕊️";
   const actor = abilityPick === "slayer"
@@ -19,7 +22,7 @@ export function dayDecorations(state, exec, abilityPick, abilityTarget) {
   const arrows = actor && abilityTarget
     ? [{ from: abilityPick === "virgin" ? abilityTarget : actor, to: abilityPick === "virgin" ? actor : abilityTarget }]
     : [];
-  return { selected, highlight: [], marks: {}, arrows };
+  return { selected, highlight: [], marks, arrows };
 }
 
 /**
@@ -34,7 +37,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
   const alive = alivePlayers(state);
   const need = votesNeeded(state);
   const executedToday = state.lastExecution?.day === state.day ? byId(state, state.lastExecution.id) : null;
-  const hasAbilities = state.players.some((p) => p.role === "virgen") || holdersOf(state, "cazador").length > 0;
+  const hasAbilities = state.players.some((p) => p.role === "virgen" || p.role === "mayordomo") || holdersOf(state, "cazador").length > 0;
 
   useEffect(() => {
     const onKey = (event) => {
@@ -124,13 +127,14 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
             <>
               <VirginCard onPick={setAbilityPick} abilityPick={abilityPick} nominator={abilityTarget} setNominator={setAbilityTarget} />
               <SlayerCard onPick={setAbilityPick} target={abilityTarget} setTarget={setAbilityTarget} abilityPick={abilityPick} />
+              <ButlerCard />
             </>
           ) : (
             <Card tone="blue">
-              <CardContent className="py-4">No hay ningún rol en juego que tenga habilidades de día.</CardContent>
+            <CardContent className="py-3">No hay ningún rol en juego que tenga habilidades de día.</CardContent>
             </Card>
           )}
-          <Button size="sm" variant="secondary" onClick={() => (setShowAbilities(false), setAbilityPick(null))}>← Volver al timer</Button>
+          <Button size="sm" variant="secondary" className="mt-2" onClick={() => (setShowAbilities(false), setAbilityPick(null))}>← Volver al timer</Button>
         </div>
       ) : (
         <div className="day-panel-slide-in flex flex-col gap-2">
@@ -148,6 +152,27 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
         </Button>
       </div>
     </div>
+  );
+}
+
+function ButlerCard() {
+  const { state } = useStore();
+  const butler = state.players.find((p) => p.role === "mayordomo");
+  if (!butler) return null;
+  const master = byId(state, state.mayordomoTargetId);
+  return (
+    <Card tone="blue">
+      <CardHeader className="py-3">
+        <CardTitle>🛎️ Mayordomo ({butler.name})</CardTitle>
+      </CardHeader>
+      <CardContent className="py-3">
+        {!butler.alive
+          ? "El Mayordomo está muerto."
+          : master
+          ? <>Su Amo es <b>{master.name}</b> ({ROLES[master.role]?.icon} {roleName(master.role)}).</>
+          : "No eligió a su Amo."}
+      </CardContent>
+    </Card>
   );
 }
 
@@ -171,13 +196,13 @@ function VirginCard({ onPick, abilityPick, nominator, setNominator }) {
   if (!virgin) return null;
   return (
     <Card tone="blue">
-      <CardHeader className="pb-2">
+      <CardHeader className="py-3">
         <CardTitle>🕊️ Virgen ({virgin.name})</CardTitle>
         
       </CardHeader>
       {state.virginUsed || !virgin.alive ? (
-        <CardContent>{state.virginUsed ? "Ya se registró su primera nominación." : "La Virgen está muerta."}</CardContent>
-      ) : <CardContent className="flex flex-col gap-2">
+        <CardContent className="py-3">{state.virginUsed ? "Ya se registró su primera nominación." : "La Virgen está muerta."}</CardContent>
+      ) : <CardContent className="flex flex-col gap-2 py-3">
         <p className="text-sm">¿Fue nominada por primera vez?</p>
         <div className="flex gap-2">
           <Button size="sm" className="flex-1" variant="pink" onClick={() => (setNominated(true), onPick("virgin"))}>Sí</Button>
@@ -214,12 +239,12 @@ function SlayerCard({ onPick, target, setTarget, abilityPick }) {
   const shooter = slayers[0];
   return (
     <Card tone="blue">
-      <CardHeader className="pb-2">
+      <CardHeader className="py-3">
         <CardTitle>🏹 Cazador ({shooter.name})</CardTitle>
       </CardHeader>
       {state.slayerUsed || !shooter.alive ? (
-        <CardContent>{state.slayerUsed ? "El Cazador ya usó su habilidad." : "El Cazador está muerto."}</CardContent>
-      ) : <CardContent className="flex flex-col gap-2">
+        <CardContent className="py-3">{state.slayerUsed ? "El Cazador ya usó su habilidad." : "El Cazador está muerto."}</CardContent>
+      ) : <CardContent className="flex flex-col gap-2 py-3">
         <p className="text-sm">¿Decidió usar su habilidad?</p>
         <div className="flex gap-2">
           <Button size="sm" className="flex-1" variant="pink" onClick={() => (setUsed(true), onPick("slayer"))}>Sí</Button>
