@@ -3,6 +3,7 @@ import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitl
 import { ArrowRight, BookOpen, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { ROLES, TEAM_COLORS, distribution, rolesOfTeam } from "../data/roles.js";
+import { SCRIPTS, enabledScriptId, scriptRoles, scriptRolesOfTeam, setupMatchesScript } from "../data/scripts.js";
 import { SETUPS, setupRoles } from "../data/setups.js";
 import { goodRolesNotInPlay, isGood, pick, shuffle, isDrunkPing, pingShownRoles, pingTargetRoles } from "../state/logic.js";
 import SeatCircle from "./SeatCircle.jsx";
@@ -123,12 +124,9 @@ export default function SetupRoles({ settings, onNewGame }) {
 
 function BagStep() {
   const { state, dispatch } = useStore();
-  const selectedScript = state.scriptId ?? "trouble-brewing";
-  useEffect(() => {
-    if (selectedScript !== "trouble-brewing") {
-      dispatch({ type: "SET", key: "scriptId", value: "trouble-brewing" });
-    }
-  }, [selectedScript, dispatch]);
+  const selectedScript = enabledScriptId(state.scriptId);
+  const available = scriptRoles(selectedScript);
+  const teamRoles = (team) => scriptRolesOfTeam(selectedScript, team);
   const n = state.players.length;
   const hasBaron = state.bag.includes("baron");
   const dist = distribution(n, hasBaron);
@@ -136,16 +134,16 @@ function BagStep() {
   for (const r of state.bag) counts[ROLES[r].team]++;
   const ok = Object.keys(counts).every((t) => counts[t] === dist[t]);
   const needsDrunkToken = state.bag.includes("borracho") && (!state.drunkToken || state.bag.includes(state.drunkToken));
-  const civilsNotInBag = rolesOfTeam("civil").filter((r) => !state.bag.includes(r));
+  const civilsNotInBag = teamRoles("civil").filter((r) => !state.bag.includes(r));
 
   const randomBag = () => {
-    const minions = shuffle(rolesOfTeam("minion")).slice(0, distribution(n).minion);
+    const minions = shuffle(teamRoles("minion")).slice(0, distribution(n).minion);
     const d = distribution(n, minions.includes("baron"));
-    const forasteros = shuffle(rolesOfTeam("forastero")).slice(0, d.forastero);
-    const civiles = shuffle(rolesOfTeam("civil")).slice(0, d.civil);
+    const forasteros = shuffle(teamRoles("forastero")).slice(0, d.forastero);
+    const civiles = shuffle(teamRoles("civil")).slice(0, d.civil);
     const bag = ["diablillo", ...minions, ...forasteros, ...civiles];
     dispatch({ type: "SET", key: "bag", value: bag });
-    const free = rolesOfTeam("civil").filter((r) => !bag.includes(r));
+    const free = teamRoles("civil").filter((r) => !bag.includes(r));
     dispatch({ type: "SET", key: "drunkToken", value: bag.includes("borracho") ? pick(free) : null });
   };
 
@@ -169,7 +167,7 @@ function BagStep() {
         </CardHeader>
         <CardContent>
           <RoleGrid
-            roles={SETUP_ROLES}
+            roles={SETUP_ROLES.filter((r) => available.includes(r))}
             isActive={(r) => state.bag.includes(r)}
             onPick={(r) => dispatch({ type: "BAG_TOGGLE", roleId: r })}
             subFor={(r) => (r === "borracho" && state.drunkToken ? `como ${ROLES[state.drunkToken].name}` : null)}
@@ -220,7 +218,7 @@ function BagStep() {
 
         <Button
         size="lg"
-        disabled={selectedScript !== "trouble-brewing" || state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
+        disabled={state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
         onClick={() => dispatch({ type: "SET", key: "setupStep", value: "extras" })}
       >
         Siguiente<ArrowRight />
@@ -230,9 +228,9 @@ function BagStep() {
             <CardTitle className="text-center text-2xl">Script</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
-            {[["trouble-brewing", "Trouble Brewing + Buchón - Mayordomo"], ["trouble-brewing-base", "Trouble Brewing"], ["bad-moon-rising", "Bad Moon Rising"]].map(([id, label]) => (
-              <Button key={id} variant="secondary" className={`w-full border shadow-none ${selectedScript === id ? "border-ink/60 bg-[#c8cbd1] text-[#24242a]" : "border-ink/30"}`} disabled={id !== "trouble-brewing"} aria-pressed={selectedScript === id} onClick={() => dispatch({ type: "SET", key: "scriptId", value: id })}>
-                {label}
+            {SCRIPTS.map(({ id, name, enabled }) => (
+              <Button key={id} variant="secondary" className={`w-full border shadow-none ${selectedScript === id ? "border-ink/60 bg-[#c8cbd1] text-[#24242a]" : "border-ink/30"}`} disabled={!enabled} aria-pressed={selectedScript === id} onClick={() => dispatch({ type: "SELECT_SCRIPT", id })}>
+                {name}
               </Button>
             ))}
           </CardContent>
@@ -255,7 +253,8 @@ function SetupCatalog({ children }) {
     ["demonio", "Demonio", "demonio"], ["autor", "Autor"],
   ];
   const filterValues = (setup, key) => Array.isArray(setup[key]) ? setup[key] : [setup[key]];
-  const entries = SETUPS.filter((setup) => (!matchingOnly || setup.jugadores === count) &&
+  const compatible = SETUPS.filter((setup) => setupMatchesScript(setup, state.scriptId));
+  const entries = compatible.filter((setup) => (!matchingOnly || setup.jugadores === count) &&
     filterFields.every(([key]) => !filters[key] || filterValues(setup, key).includes(filters[key])));
   if (!matchingOnly) entries.sort((a, b) => a.jugadores - b.jugadores);
   const hasModifiedFilters = Object.values(filters).some(Boolean);
@@ -295,7 +294,7 @@ function SetupCatalog({ children }) {
             </div>
             <div className="flex items-center gap-3 overflow-x-auto pb-2">
               {filterFields.map(([key, label, team]) => {
-                const values = [...new Set(SETUPS.flatMap((setup) => filterValues(setup, key)))];
+                const values = [...new Set(compatible.flatMap((setup) => filterValues(setup, key)))];
                 const display = (value) => key === "autor" ? value : `${ROLES[value].icon} ${ROLES[value].name}`;
                 values.sort((a, b) => display(a).localeCompare(display(b), "es"));
                 return (

@@ -1,5 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
+import { enabledScriptId, scriptRoles } from "../data/scripts.js";
 import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf, registrationRoles, winCheck } from "./logic.js";
 
 // ---------------------------------------------------------------------------
@@ -31,6 +32,7 @@ export function initialState(timerMinutes = 5) {
     setupStep: "bag", // bag → assign → extras
     scriptId: "trouble-brewing",
     lastPlayedScriptId: "trouble-brewing",
+    mayordomoTargetId: null,
     players: [],
     bag: [],
     drunkToken: null,
@@ -46,6 +48,7 @@ export function initialState(timerMinutes = 5) {
     night: 0,
     day: 0,
     nights: {},
+    deathEvents: [],
     lastExecution: null,
     pendingNewDemon: null,
     roleChanges: [],
@@ -114,6 +117,7 @@ function syncNightDecision(s, stepId, data, patch) {
   const actorIcon = drunkActor ? ROLES.borracho.icon : ROLES[stepId]?.icon;
 
   let text = null;
+  if (stepId === "mayordomo" && target) text = `${actorIcon} ${actor} eligió como Amo ${target}.`;
   if (stepId === "envenenador" && target) text = `${actorIcon} ${actor} envenenó ${target}.`;
   if (stepId === "monje" && target) text = `${actorIcon} ${actor} protegió ${target}.`;
   if (stepId === "criador" && target) text = `${actorIcon} ${actor} eligió ${target}.`;
@@ -132,7 +136,7 @@ function syncNightDecision(s, stepId, data, patch) {
       text = `${actorIcon} ${drunkActor ? actor : roleMention(stepId)} vió la carta de ${role.name} y se le señaló a ${playerWithRole(data.p1)} y ${playerWithRole(data.p2)}.`;
     }
   }
-  if (actorPlayer?.poisoned) text = null;
+  if (actorPlayer?.poisoned && stepId !== "mayordomo") text = null;
 
   night.decisionLogs ??= {};
   const id = night.decisionLogs[stepId];
@@ -151,7 +155,7 @@ function syncNightDecision(s, stepId, data, patch) {
     const revealedPlayer = stepId === "criador" ? byId(s, data.target)
       : s.lastExecution?.day === s.night - 1 ? byId(s, s.lastExecution.id) : null;
     const selectedRole = !data.shownFor || data.shownFor === revealedPlayer?.id ? data.shownRole : null;
-    const possibleRoles = registrationRoles(revealedPlayer);
+    const possibleRoles = registrationRoles(revealedPlayer, s.scriptId);
     const shownId = isImpaired(actorPlayer) ? selectedRole
       : possibleRoles ? (possibleRoles.includes(selectedRole) ? selectedRole : null) : revealedPlayer?.role;
     const shown = revealedPlayer && actorPlayer ? ROLES[shownId] : null;
@@ -212,6 +216,7 @@ function alert(s, tone, title, text, actions, surfaceTone, cancelAction) {
 function changePlayerRole(s, p, roleId) {
   if (!p || p.role === roleId) return;
   const previousRole = p.role;
+  if (previousRole === "mayordomo") s.mayordomoTargetId = null;
   clearRoleEffects(s, p);
   p.role = roleId;
   if (s.phase !== "game" || !previousRole || !roleId) return;
@@ -238,7 +243,7 @@ const CAUSES = {
   cazador: "abatido por el Cazador",
   virgen: "ejecutado por la habilidad de la Virgen",
   starpass: "se mató a sí mismo (Diablillo)",
-  manual: "marcado como muerto",
+  manual: "marcado manualmente como muerto",
 };
 
 function kill(s, id, cause = "manual") {
@@ -247,8 +252,28 @@ function kill(s, id, cause = "manual") {
   const previousLogIds = new Set(s.log.map((entry) => entry.id));
   const aliveBefore = alivePlayers(s).length;
   p.alive = false;
-  p.death = { when: s.isNight ? "noche" : "dia", n: s.isNight ? s.night : s.day, cause };
-  log(s, `💀 ${p.name} (${ROLES[p.role]?.name ?? "sin rol"}) — ${CAUSES[cause] ?? cause}`);
+  if (p.role === "mayordomo") s.mayordomoTargetId = null;
+  const when = s.isNight ? "noche" : "dia";
+  const round = s.isNight ? s.night : s.day;
+  const eventId = uid();
+  const deathEvent = {
+    id: eventId,
+    playerId: p.id,
+    playerName: p.name,
+    roleId: p.role,
+    roleName: ROLES[p.role]?.name ?? "sin rol",
+    causeCode: cause,
+    cause: CAUSES[cause] ?? cause,
+    phase: when,
+    round,
+    night: when === "noche" ? round : null,
+    day: when === "dia" ? round : null,
+    recordedAt: Date.now(),
+  };
+  s.deathEvents ??= [];
+  s.deathEvents.push(deathEvent);
+  p.death = { when, n: round, cause, eventId };
+  log(s, `💀 ${deathEvent.playerName} (${deathEvent.roleName}) — ${deathEvent.cause}`);
 
   if (cause === "ejecucion" || cause === "virgen") s.lastExecution = { id, day: s.day };
 
@@ -288,6 +313,11 @@ function kill(s, id, cause = "manual") {
 function removeLogs(s, ids = []) {
   const removed = new Set(ids);
   s.log = s.log.filter((entry) => !removed.has(entry.id));
+}
+
+function removeDeathEvent(s, player) {
+  if (!player?.death?.eventId) return;
+  s.deathEvents = (s.deathEvents ?? []).filter((event) => event.id !== player.death.eventId);
 }
 
 function deathLogIds(s, player) {
@@ -368,11 +398,30 @@ function reduceState(state, action) {
     }
 
     // ----- Setup genérico -----
+    case "SELECT_SCRIPT": {
+      const id = enabledScriptId(action.id);
+      if (s.phase !== "roles" || id !== action.id || id === s.scriptId) return state;
+      const allowed = new Set(scriptRoles(id));
+      s.scriptId = id;
+      s.bag = s.bag.filter((role) => allowed.has(role));
+      if (!s.bag.includes("borracho")) s.drunkToken = null;
+      s.redHerring = null;
+      s.redHerringPlayer = null;
+      s.demonBluffs = [];
+      s.minionBluffs = [];
+      s.minionBluffMode = "shared";
+      s.minionBluffsByRole = {};
+      s.firstNightPrep = {};
+      s.players.forEach((p) => { p.role = null; p.drunkAs = null; });
+      s.assignIndex = 0;
+      return s;
+    }
     case "SET":
       s[action.key] = action.value;
       return s;
 
     case "BAG_TOGGLE": {
+      if (!scriptRoles(s.scriptId).includes(action.roleId)) return state;
       const i = s.bag.indexOf(action.roleId);
       if (i >= 0) {
         s.bag.splice(i, 1);
@@ -382,6 +431,8 @@ function reduceState(state, action) {
     }
 
     case "LOAD_SETUP": {
+      const allowed = new Set(scriptRoles(s.scriptId));
+      if (![...action.roles, action.drunkAs].filter(Boolean).every((role) => allowed.has(role))) return state;
       s.bag = [...action.roles];
       s.drunkToken = action.drunkAs ?? null;
       s.redHerring = null;
@@ -475,10 +526,15 @@ function reduceState(state, action) {
       return s;
     }
     case "NIGHT_DATA": {
+      if (action.stepId === "mayordomo" && "target" in action.patch) {
+        const target = byId(s, action.patch.target);
+        if (!target || holdersOf(s, "mayordomo").some((p) => p.id === target.id)) return state;
+      }
       s.nights[s.night] ??= { step: 0, data: {} };
       const d = s.nights[s.night].data;
       const previousTarget = d[action.stepId]?.target;
       d[action.stepId] = { ...(d[action.stepId] ?? {}), ...action.patch };
+      if (action.stepId === "mayordomo" && "target" in action.patch) s.mayordomoTargetId = action.patch.target;
       if (action.stepId === "diablillo" && "target" in action.patch && action.patch.target !== previousTarget) {
         const target = byId(s, action.patch.target);
         d[action.stepId].targetWasDead = !!target && !target.alive;
@@ -531,6 +587,7 @@ function reduceState(state, action) {
       const victim = byId(s, attack.victim);
       if (victim?.death?.cause === "demonio" || victim?.death?.cause === "starpass") {
         removeLogs(s, deathLogIds(s, victim));
+        removeDeathEvent(s, victim);
         victim.alive = true;
         victim.death = null;
       }
@@ -544,6 +601,7 @@ function reduceState(state, action) {
       syncNightDecision(s, "diablillo", night.data.diablillo, { target: null, resolved: false });
       return s;
     }
+
 
     case "START_DAY": {
       s.nights[s.night] ??= { step: 0, data: {} };
@@ -613,6 +671,7 @@ function reduceState(state, action) {
         s.virginUsed = false;
       }
       if (p && !p.alive && !ex.alreadyDead) {
+        removeDeathEvent(s, p);
         p.alive = true;
         p.death = null;
       }
@@ -698,7 +757,7 @@ function reduceState(state, action) {
       else {
         p.alive = true;
         p.death = null;
-        log(s, `↩️ ${p.name} vuelve a estar vivo.`);
+        log(s, `↩️ ${p.name} fue revivido manualmente.`);
       }
       return s;
     }
@@ -718,6 +777,7 @@ function reduceState(state, action) {
     }
 
     case "CHANGE_ROLE": {
+      if (action.roleId && !scriptRoles(s.scriptId).includes(action.roleId)) return state;
       const p = byId(s, action.id);
       if (!p) return state;
       const previousRole = p.role;
@@ -832,7 +892,7 @@ function loadState() {
     if (env?.schema !== SCHEMA || typeof env.state !== "object") throw new Error("schema");
     // Se completan campos faltantes con los valores por defecto.
     const base = initialState(5);
-    return { ...base, ...env.state, timer: { ...base.timer, ...env.state.timer, minutes: 5, remaining: 300000, endsAt: null, firedAt: null } };
+    return { ...base, ...env.state, scriptId: enabledScriptId(env.state.scriptId), lastPlayedScriptId: enabledScriptId(env.state.lastPlayedScriptId), timer: { ...base.timer, ...env.state.timer, minutes: 5, remaining: 300000, endsAt: null, firedAt: null } };
   } catch (e) {
     try {
       localStorage.setItem(`${STORAGE_KEY}:corrupt:${Date.now()}`, raw);
