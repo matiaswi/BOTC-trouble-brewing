@@ -219,7 +219,7 @@ export function suggestPingInfo(state, team, receiverId) {
 // Orden de la noche
 // ---------------------------------------------------------------------------
 
-const FIRST_NIGHT = [
+export const FIRST_NIGHT = [
   "_dusk",
   "_minions",
   "_demon",
@@ -237,7 +237,7 @@ const FIRST_NIGHT = [
   "_dawn",
 ];
 
-const OTHER_NIGHTS = [
+export const OTHER_NIGHTS = [
   "_dusk",
   "envenenador",
   "monje",

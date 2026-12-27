@@ -13,6 +13,7 @@ import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAM_COLORS } from "./data/roles.js";
 import { SCRIPTS, enabledScriptId } from "./data/scripts.js";
 import { useNightMusic } from "./hooks/useNightMusic.js";
+import GameOver from "./components/GameOver.jsx";
 
 export default function App() {
   const { state } = useStore();
@@ -100,6 +101,7 @@ export default function App() {
                 onEnterTimerFullscreen={() => setTimerFullscreen(true)}
               />
             )}
+            {state.phase === "end" && <GameOver onReopen={music.resume} />}
           </main>
           <AlertsDialog />
         </>
@@ -138,7 +140,7 @@ function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
-        <Button size="sm" variant={winCheck(state) ? "pink" : "secondary"} onClick={() => setConfirm(true)}>
+        <Button size="sm" variant={state.phase === "end" ? "pink" : "secondary"} onClick={() => setConfirm(true)}>
           <RefreshCcw /> Nueva partida
         </Button>
       </div>
@@ -250,7 +252,7 @@ function Game({ settings, ticker, music, onEnterTimerFullscreen }) {
         >
           <div className="flex flex-col items-center gap-3">
             <span>{winner.reason}</span>
-            <Button variant="pink" disabled={music.finished} onClick={music.finish}>
+            <Button variant="pink" disabled={music.finished} onClick={() => { music.finish(); dispatch({ type: "FINISH_GAME" }); }}>
               <span aria-hidden="true">🏁</span> Finalizar partida y ver métricas
             </Button>
           </div>

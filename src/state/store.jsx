@@ -49,6 +49,16 @@ export function initialState(timerMinutes = 5) {
     day: 0,
     nights: {},
     deathEvents: [],
+    executions: [],
+    phaseLog: [],
+    gameId: null,
+    startedAt: null,
+    endedAt: null,
+    result: null,
+    moderator: "",
+    location: "",
+    moderatorOption: "",
+    locationOption: "",
     lastExecution: null,
     pendingNewDemon: null,
     roleChanges: [],
@@ -68,11 +78,11 @@ export function initialState(timerMinutes = 5) {
 // Helpers que mutan un borrador (el reducer clona el estado antes)
 // ---------------------------------------------------------------------------
 
-const stamp = (s) => (s.phase !== "game" ? "Prep" : s.isNight ? `N${s.night}` : `D${s.day}`);
+const stamp = (s) => (s.phase === "end" ? "Fin" : s.phase !== "game" ? "Prep" : s.isNight ? `N${s.night}` : `D${s.day}`);
 
 function log(s, text) {
   const id = uid();
-  s.log.push({ id, at: stamp(s), text });
+  s.log.push({ id, at: stamp(s), t: Date.now(), text });
   if (s.log.length > 400) s.log.splice(0, s.log.length - 400);
   return id;
 }
@@ -206,14 +216,39 @@ function recordPreparedPing(s) {
 
 function recordSepultureroReveal(s, stepId) {
   if (stepId !== "sepulturero" || !nightSteps(s, s.night).some((step) => step.id === stepId && step.active)) return;
+  const night = s.nights[s.night];
+  const actor = holdersOf(s, stepId).find((p) => p.alive);
+  const executed = byId(s, s.lastExecution?.id);
+  if (night && actor && executed) {
+    night.meta ??= {};
+    const meta = night.meta[stepId] ??= { by: [{ id: actor.id, role: actor.role }], picks: {}, at: Date.now() };
+    meta.executed ??= { id: executed.id, role: executed.role, alive: executed.alive, at: Date.now() };
+    night.data[stepId] ??= {};
+    night.data[stepId].sober ??= !isImpaired(actor);
+  }
   syncNightDecision(s, stepId, s.nights[s.night]?.data?.[stepId] ?? {}, { shownRole: true });
+}
+
+function recordPreparedSelection(s, stepId) {
+  if (!["lavandera", "bibliotecario", "investigador"].includes(stepId)) return;
+  const night = s.nights[s.night];
+  const data = night?.data?.[stepId];
+  const actor = holdersOf(s, stepId).find((p) => p.alive);
+  if (!data || !actor) return;
+  night.meta ??= {};
+  const meta = night.meta[stepId] ??= { by: [{ id: actor.id, role: actor.role }], picks: {}, at: Date.now() };
+  data.sober ??= !isImpaired(actor);
+  for (const key of ["p1", "p2"]) {
+    const target = byId(s, data[key]);
+    if (target && !meta.picks[key]) meta.picks[key] = { id: target.id, role: target.role, alive: target.alive, at: Date.now() };
+  }
 }
 
 function alert(s, tone, title, text, actions, surfaceTone, cancelAction) {
   s.alerts.push({ id: uid(), tone, title, text, actions, surfaceTone, cancelAction });
 }
 
-function changePlayerRole(s, p, roleId) {
+function changePlayerRole(s, p, roleId, cause = "manual") {
   if (!p || p.role === roleId) return;
   const previousRole = p.role;
   if (previousRole === "mayordomo") s.mayordomoTargetId = null;
@@ -233,7 +268,7 @@ function changePlayerRole(s, p, roleId) {
   s.roleChanges.push({
     id: uid(), playerId: p.id, roleId, previousRole,
     night: s.isNight ? s.night : s.day + 1,
-    afterStepId,
+    afterStepId, at: Date.now(), cause,
   });
 }
 
@@ -262,6 +297,7 @@ function kill(s, id, cause = "manual") {
     playerName: p.name,
     roleId: p.role,
     roleName: ROLES[p.role]?.name ?? "sin rol",
+    alignment: alignmentOf(p),
     causeCode: cause,
     cause: CAUSES[cause] ?? cause,
     phase: when,
@@ -275,7 +311,11 @@ function kill(s, id, cause = "manual") {
   p.death = { when, n: round, cause, eventId };
   log(s, `💀 ${deathEvent.playerName} (${deathEvent.roleName}) — ${deathEvent.cause}`);
 
-  if (cause === "ejecucion" || cause === "virgen") s.lastExecution = { id, day: s.day };
+  if (cause === "ejecucion" || cause === "virgen") {
+    s.lastExecution = { id, day: s.day };
+    s.executions ??= [];
+    s.executions.push({ id, day: s.day, effect: "kill", role: p.role, alignment: alignmentOf(p), at: Date.now() });
+  }
 
   clearRoleEffects(s, p);
 
@@ -286,7 +326,7 @@ function kill(s, id, cause = "manual") {
         alert(s, "warning", "Mujer Escarlata envenenada", `${sw.name} está envenenada: NO se convierte en Demonio.`);
       } else {
         sw.formerRole = "mujer";
-        changePlayerRole(s, sw, "diablillo");
+        changePlayerRole(s, sw, "diablillo", "mujer");
         if (!s.isNight) s.pendingNewDemon = sw.id;
         log(s, `💋 ${sw.name} (Mujer Escarlata) es el nuevo Diablillo.`);
         alert(
@@ -419,6 +459,11 @@ function reduceState(state, action) {
     case "SET":
       s[action.key] = action.value;
       return s;
+    case "SET_GAME_DETAIL":
+      if (!["moderator", "location"].includes(action.field)) return state;
+      s[`${action.field}Option`] = action.option;
+      s[action.field] = action.option === "Otro" ? "" : action.option;
+      return s;
 
     case "BAG_TOGGLE": {
       if (!scriptRoles(s.scriptId).includes(action.roleId)) return state;
@@ -494,6 +539,17 @@ function reduceState(state, action) {
       s.isNight = true;
       s.night = 1;
       s.day = 0;
+      s.gameId = uid();
+      s.startedAt = Date.now();
+      s.endedAt = null;
+      s.result = null;
+      s.phaseLog = [{ night: true, n: 1, at: s.startedAt }];
+      s.executions = [];
+      for (const p of s.players) {
+        p.startRole = p.role;
+        p.startDrunkAs = p.drunkAs;
+        p.startAlignment = alignmentOf(p);
+      }
       s.nights = { 1: { step: 0, data: firstNightData(s), lifeStart: lifeSnapshot(s.players) } };
       s.log = [];
       log(s, `🎲 Comienza la partida con ${s.players.length} jugadores.`);
@@ -507,6 +563,7 @@ function reduceState(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = action.step;
       s.nights[s.night].stepId = action.stepId ?? null;
+      recordPreparedSelection(s, action.stepId);
       recordSepultureroReveal(s, action.stepId);
       if (action.stepId === "_dawn") {
         s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
@@ -521,6 +578,7 @@ function reduceState(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = next;
       s.nights[s.night].stepId = steps[next].id;
+      recordPreparedSelection(s, steps[next].id);
       recordSepultureroReveal(s, steps[next].id);
       if (steps[next].id === "_dawn") s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
       return s;
@@ -534,6 +592,17 @@ function reduceState(state, action) {
       const d = s.nights[s.night].data;
       const previousTarget = d[action.stepId]?.target;
       d[action.stepId] = { ...(d[action.stepId] ?? {}), ...action.patch };
+      const night = s.nights[s.night];
+      night.meta ??= {};
+      const actor = holdersOf(s, action.stepId).find((p) => p.alive) ?? holdersOf(s, action.stepId)[0];
+      const meta = night.meta[action.stepId] ??= { by: actor ? [{ id: actor.id, role: actor.role }] : [], picks: {}, at: Date.now() };
+      if (actor && d[action.stepId].sober == null) d[action.stepId].sober = !isImpaired(actor);
+      for (const [key, id] of Object.entries(action.patch)) {
+        if (!/^(target|p[12])$/.test(key)) continue;
+        const target = byId(s, id);
+        if (target) meta.picks[key] = { id, role: target.role, alive: target.alive, at: Date.now() };
+        else delete meta.picks[key];
+      }
       if (action.stepId === "mayordomo" && "target" in action.patch) s.mayordomoTargetId = action.patch.target;
       if (action.stepId === "diablillo" && "target" in action.patch && action.patch.target !== previousTarget) {
         const target = byId(s, action.patch.target);
@@ -573,7 +642,7 @@ function reduceState(state, action) {
 
       if (np) {
         np.formerRole = np.role;
-        changePlayerRole(s, np, "diablillo");
+        changePlayerRole(s, np, "diablillo", "starpass");
         const logId = log(s, `😈 ${np.name} (${ROLES[np.formerRole]?.name}) es el nuevo Diablillo.`);
         byId(s, action.impId)?.death?.logIds?.push(logId);
       }
@@ -608,6 +677,10 @@ function reduceState(state, action) {
       s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
       s.isNight = false;
       s.day = s.night;
+      s.phaseLog ??= [];
+      if (!s.phaseLog.some((phase) => !phase.night && phase.n === s.day)) {
+        s.phaseLog.push({ night: false, n: s.day, at: Date.now() });
+      }
       s.pendingNewDemon = null;
       s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
       log(s, `☀️ Día ${s.day}: Amanecer`);
@@ -634,6 +707,10 @@ function reduceState(state, action) {
       s.poisonerId = null;
       s.isNight = true;
       s.night = s.day + 1;
+      s.phaseLog ??= [];
+      if (!s.phaseLog.some((phase) => phase.night && phase.n === s.night)) {
+        s.phaseLog.push({ night: true, n: s.night, at: Date.now() });
+      }
       s.nights[s.night] = { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) };
       s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
       log(s, `🌙 Noche ${s.night}: Anochecer`);
@@ -654,6 +731,8 @@ function reduceState(state, action) {
       if (!p) return state;
       if (!p.alive) {
         s.lastExecution = { id: p.id, day: s.day, alreadyDead: true };
+        s.executions ??= [];
+        s.executions.push({ id: p.id, day: s.day, effect: "none", role: p.role, alignment: alignmentOf(p), at: Date.now() });
         s.lastExecution.logIds = [log(s, `✖️ ${p.name} (${ROLES[p.role]?.name ?? "sin rol"}) fue ejecutado, pero ya estaba muerto.`)];
       } else kill(s, action.id, "ejecucion");
       return s;
@@ -662,6 +741,7 @@ function reduceState(state, action) {
       const ex = s.lastExecution;
       if (!ex || ex.day !== s.day) return state;
       const p = byId(s, ex.id);
+      s.executions = (s.executions ?? []).filter((e) => !(e.id === ex.id && e.day === ex.day));
       const oldExecutionLog = ex.alreadyDead && !ex.logIds
         ? [...s.log].reverse().find((entry) => entry.text.startsWith(`✖️ ${p?.name} (`) && entry.at === `D${ex.day}`)
         : null;
@@ -755,6 +835,8 @@ function reduceState(state, action) {
       if (!p) return state;
       if (p.alive) kill(s, p.id, "manual");
       else {
+        const event = (s.deathEvents ?? []).find((d) => d.id === p.death?.eventId);
+        if (event) event.revived = { night: s.isNight, n: s.isNight ? s.night : s.day, at: Date.now() };
         p.alive = true;
         p.death = null;
         log(s, `↩️ ${p.name} fue revivido manualmente.`);
@@ -854,19 +936,35 @@ function reduceState(state, action) {
       }
       return fresh;
     }
+    case "FINISH_GAME":
+      if (!winCheck(state)) return state;
+      s.gameId ??= uid();
+      s.result = winCheck(state);
+      s.endedAt ??= Date.now();
+      s.phase = "end";
+      log(s, `🏁 Fin de la partida: ganó el equipo del ${s.result.team === "bien" ? "Bien" : "Mal"}. ${s.result.reason}`);
+      return s;
+    case "REOPEN_GAME":
+      s.phase = "game";
+      s.log = s.log.filter((entry) => entry.at !== "Fin");
+      s.result = null;
+      s.endedAt = winCheck(s) ? Date.now() : null;
+      return s;
     default:
       console.warn("Acción desconocida", action);
       return state;
   }
 }
 
-function reducer(state, action) {
+export function reducer(state, action) {
   const next = reduceState(state, action);
-  if (action.type === "HYDRATE" || next === state) return next;
+  if (["HYDRATE", "FINISH_GAME", "REOPEN_GAME"].includes(action.type) || next === state) return next;
   const winner = winCheck(next);
   if (winner && !winCheck(state)) {
+    next.endedAt = Date.now();
     next.victoryLogId = log(next, winner.team === "bien" ? "🔵 ¡Ganó el equipo del Bien! 🔵" : "🔴 ¡Ganó el equipo del Mal! 🔴");
   } else if (!winner && winCheck(state)) {
+    next.endedAt = null;
     const victoryId = state.victoryLogId ?? [...next.log].reverse().find((entry) => /^([🔵🔴]) ¡Ganó el equipo del (Bien|Mal)! [🔵🔴]$/.test(entry.text))?.id;
     if (victoryId) removeLogs(next, [victoryId]);
     next.victoryLogId = null;

@@ -20,6 +20,8 @@ const SETUP_CIVILS = [
   "cazador", "soldado", "investigador", "sepulturero", "criador", "virgen", "chef",
 ];
 const SETUP_ROLES = [...SETUP_CIVILS, ...Object.keys(ROLES).filter((id) => ROLES[id].team !== "civil")];
+const MODERATORS = ["Chino", "Juanma", "Luminat", "Matías Wi"];
+const LOCATIONS = ["Casa de Luminat (Belgrano)", "Osi Oso"];
 
 const PING_TEAMS = { lavandera: "civil", bibliotecario: "forastero", investigador: "minion" };
 const hasOutsiders = (bag) => bag.some((role) => ROLES[role]?.team === "forastero");
@@ -50,7 +52,9 @@ export default function SetupRoles({ settings, onNewGame }) {
   const canProceedBag =
     state.bag.length === n &&
     state.bag.includes("diablillo") &&
-    !needsDrunkToken;
+    !needsDrunkToken &&
+    !!state.moderator?.trim() &&
+    !!state.location?.trim();
 
   const hasFT = state.bag.includes("adivina");
   const hasBuchon = state.bag.includes("buchon");
@@ -113,7 +117,7 @@ export default function SetupRoles({ settings, onNewGame }) {
   </Button>
 ))}
       </div>
-      {step === "bag" && <BagStep />}
+      {step === "bag" && <BagStep canProceed={canProceedBag} />}
       {step === "assign" && <AssignStep settings={settings} />}
       {step === "extras" && <ExtrasStep canAssign={canAssign} />}
     </div>
@@ -122,8 +126,36 @@ export default function SetupRoles({ settings, onNewGame }) {
 
 // ---------------------------------------------------------------------------
 
-function BagStep() {
+function BagStep({ canProceed }) {
   const { state, dispatch } = useStore();
+  const detailSelect = (label, icon, field, options) => {
+    const value = state[field] ?? "";
+    const selected = state[`${field}Option`] || (value ? (options.includes(value) ? value : "Otro") : "");
+    return (
+      <div className="flex flex-col gap-1 text-sm">
+        <label htmlFor={`game-${field}`}>{icon} {label}</label>
+        <select
+          id={`game-${field}`}
+          className="w-full border border-ink bg-paper-raised px-2 py-1.5"
+          value={selected}
+          onChange={(e) => dispatch({ type: "SET_GAME_DETAIL", field, option: e.target.value })}
+        >
+          <option value="">- elegir {label.toLowerCase()} -</option>
+          {options.map((option) => <option key={option} value={option}>{option}</option>)}
+          <option value="Otro">Otro</option>
+        </select>
+        {selected === "Otro" && (
+          <input
+            aria-label={`Escribir ${label.toLowerCase()}`}
+            className="border border-ink bg-paper-raised px-2 py-1.5"
+            placeholder={`Escribí ${label.toLowerCase()}`}
+            value={value}
+            onChange={(e) => dispatch({ type: "SET", key: field, value: e.target.value })}
+          />
+        )}
+      </div>
+    );
+  };
   const selectedScript = enabledScriptId(state.scriptId);
   const available = scriptRoles(selectedScript);
   const teamRoles = (team) => scriptRolesOfTeam(selectedScript, team);
@@ -176,6 +208,13 @@ function BagStep() {
       </Card>
 
       <div className="flex flex-col gap-4">
+        <Card>
+          <CardHeader className="py-3"><CardTitle>Datos de la partida</CardTitle></CardHeader>
+          <CardContent className="flex flex-col gap-2 py-3">
+            {detailSelect("Moderador", "💻", "moderator", MODERATORS)}
+            {detailSelect("Lugar", "📍", "location", LOCATIONS)}
+          </CardContent>
+        </Card>
         <Card tone={ok ? "lime" : "paper"}>
           <CardHeader>
             <CardTitle className="text-center text-2xl">Set-Up para {n} jugadores</CardTitle>
@@ -218,7 +257,7 @@ function BagStep() {
 
         <Button
         size="lg"
-        disabled={state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
+        disabled={!canProceed}
         onClick={() => dispatch({ type: "SET", key: "setupStep", value: "extras" })}
       >
         Siguiente<ArrowRight />
