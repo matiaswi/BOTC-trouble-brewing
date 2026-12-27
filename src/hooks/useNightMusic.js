@@ -8,6 +8,7 @@ export function useNightMusic(nightActive, prepare) {
   const frame = useRef(0);
   const transition = useRef(0);
   const [enabled, setEnabled] = useState(true);
+  const [finished, setFinished] = useState(false);
   const [status, setStatus] = useState("idle");
   const [attempt, setAttempt] = useState(0);
 
@@ -58,6 +59,7 @@ export function useNightMusic(nightActive, prepare) {
   }, []);
 
   const stopNow = useCallback((reset = false) => {
+    if (reset) setFinished(false);
     transition.current++;
     cancelAnimationFrame(frame.current);
     const audio = audioRef.current;
@@ -76,7 +78,7 @@ export function useNightMusic(nightActive, prepare) {
     if (!audio || status === "loading" || status === "error" || status === "idle") return;
     const token = ++transition.current;
     cancelAnimationFrame(frame.current);
-    if (nightActive && enabled) {
+    if (nightActive && enabled && !finished) {
       audio.play().then(() => {
         if (token === transition.current) {
           setStatus("ready");
@@ -88,10 +90,14 @@ export function useNightMusic(nightActive, prepare) {
     } else if (!audio.paused) {
       fadeTo(audio, 0, () => audio.pause());
     }
-  }, [nightActive, enabled, status, fadeTo, stopNow]);
+  }, [nightActive, enabled, finished, status, fadeTo, stopNow]);
 
   const toggle = () => {
     const audio = audioRef.current;
+    if (finished) {
+      setEnabled((value) => !value);
+      return;
+    }
     if (status === "error") {
       setAttempt((n) => n + 1);
       return;
@@ -110,5 +116,6 @@ export function useNightMusic(nightActive, prepare) {
     setEnabled(false);
   };
 
-  return { enabled, status, toggle, stopNow };
+  const resume = useCallback(() => setFinished(false), []);
+  return { enabled, status, toggle, stopNow, finished, resume, finish: () => setFinished(true) };
 }

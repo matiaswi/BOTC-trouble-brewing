@@ -3,6 +3,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Input, Progress, cn }
 import { Pause, Play, RotateCcw, Timer as TimerIcon } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { playAlarm, unlockAudio } from "../lib/sound.js";
+import { winCheck } from "../state/logic.js";
 
 export const fmt = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -18,6 +19,10 @@ export function useTimerTicker() {
   const { state, dispatch } = useStore();
   const [now, setNow] = useState(Date.now());
   const t = state.timer;
+  const gameEnded = !!winCheck(state);
+  useEffect(() => {
+    if (gameEnded && t.endsAt) dispatch({ type: "TIMER_PAUSE" });
+  }, [gameEnded, t.endsAt, dispatch]);
   useEffect(() => {
     if (!t.endsAt) return;
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -40,6 +45,7 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
   const [mins, setMins] = useState(String(t.minutes));
   const { remaining, running, finished } = ticker;
   const total = t.minutes * 60000;
+  const gameEnded = !!winCheck(state);
 
   useEffect(() => setMins(String(t.minutes)), [t.minutes]);
 
@@ -67,11 +73,13 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
 
         <div className="flex w-full gap-2">
           {running ? (
-            <Button className={cn("flex-[1.9] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
+            <Button variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} className={cn("flex-[1.9] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
               <Pause /> Pausar
             </Button>
           ) : (
             <Button
+              variant={gameEnded ? "secondary" : "primary"}
+              disabled={gameEnded}
               className={cn("flex-[1.9] min-w-0", !fullscreen && "h-11")}
               onClick={() => {
                 unlockAudio();

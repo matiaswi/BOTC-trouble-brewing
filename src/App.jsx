@@ -24,6 +24,15 @@ export default function App() {
   };
   const ticker = useTimerTicker();
   const music = useNightMusic(state.phase === "game" && state.isNight, state.phase !== "seats");
+  const gameEnded = !!winCheck(state);
+  const wasGameEnded = useRef(gameEnded);
+
+  useEffect(() => {
+    if (wasGameEnded.current && !gameEnded && state.phase === "game") {
+      music.resume();
+    }
+    wasGameEnded.current = gameEnded;
+  }, [gameEnded, state.phase, music.resume]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", !!settings.dark);
@@ -86,6 +95,7 @@ export default function App() {
               <Game
                 settings={settings}
                 ticker={ticker}
+                music={music}
                 onEnterTimerFullscreen={() => setTimerFullscreen(true)}
               />
             )}
@@ -127,7 +137,7 @@ function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
-        <Button size="sm" variant="secondary" onClick={() => setConfirm(true)}>
+        <Button size="sm" variant={winCheck(state) ? "pink" : "secondary"} onClick={() => setConfirm(true)}>
           <RefreshCcw /> Nueva partida
         </Button>
       </div>
@@ -177,7 +187,7 @@ function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
 
 // ---------------------------------------------------------------------------
 
-function Game({ settings, ticker, onEnterTimerFullscreen }) {
+function Game({ settings, ticker, music, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
   const [picker, setPicker] = useState(null);
   const [openPlayer, setOpenPlayer] = useState(null);
@@ -200,7 +210,7 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
   const evilAlive = alive.filter(isEvil).length;
 
   const onSeatClick = (id) => {
-    if (picker) picker(id);
+    if (picker && !gameEnded) picker(id);
     else setOpenPlayer(id);
   };
 
@@ -232,17 +242,17 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
       {winner && (
         <Alert
           tone={winner.team === "bien" ? "success" : "danger"}
-            style={{ backgroundColor: TEAM_COLORS[winner.team], color: winner.team === "mal" ? "#000" : undefined }}
-          title={winner.team === "bien" ? "¡Gana el equipo del Bien!" : "¡Gana el equipo del Mal!"}
-          action={
-            state.winner && !state.winner.reason?.startsWith("El Santo (") && (
-              <Button size="sm" variant="secondary" onClick={() => dispatch({ type: "SET_WINNER", winner: null })}>
-                Deshacer / seguir jugando
-              </Button>
-            )
-          }
+          icon={null}
+          className="[&>div>p]:text-center [&>div>p]:text-lg [&>div>div]:text-center [&>div>div]:text-base"
+          style={{ "--victory-team": winner.team === "mal" ? "#ef4444" : "#93c5fd", backgroundColor: TEAM_COLORS[winner.team], color: winner.team === "mal" ? "#000" : undefined }}
+          title={winner.team === "bien" ? "¡Ganó el equipo del Bien!" : "¡Ganó el equipo del Mal!"}
         >
-          {winner.reason}
+          <div className="flex flex-col items-center gap-3">
+            <span>{winner.reason}</span>
+            <Button variant="pink" disabled={music.finished} onClick={music.finish}>
+              <span aria-hidden="true">🏁</span> Finalizar partida y ver métricas
+            </Button>
+          </div>
         </Alert>
       )}
 
@@ -256,7 +266,7 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
             moveMode={settings.moveMode}
             onMove={(fromId, toId) => dispatch({ type: "MOVE_PLAYER", fromId, toId, mode: settings.moveMode })}
             onSeatClick={onSeatClick}
-            picking={!!picker}
+            picking={!gameEnded && !!picker}
             highlight={deco.highlight}
             selected={deco.selected}
             marks={deco.marks}

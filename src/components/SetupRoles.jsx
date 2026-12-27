@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
 import { ArrowRight, BookOpen, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
@@ -123,6 +123,12 @@ export default function SetupRoles({ settings, onNewGame }) {
 
 function BagStep() {
   const { state, dispatch } = useStore();
+  const selectedScript = state.scriptId ?? "trouble-brewing";
+  useEffect(() => {
+    if (selectedScript !== "trouble-brewing") {
+      dispatch({ type: "SET", key: "scriptId", value: "trouble-brewing" });
+    }
+  }, [selectedScript, dispatch]);
   const n = state.players.length;
   const hasBaron = state.bag.includes("baron");
   const dist = distribution(n, hasBaron);
@@ -214,11 +220,23 @@ function BagStep() {
 
         <Button
         size="lg"
-        disabled={state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
+        disabled={selectedScript !== "trouble-brewing" || state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
         onClick={() => dispatch({ type: "SET", key: "setupStep", value: "extras" })}
       >
         Siguiente<ArrowRight />
       </Button>
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle className="text-center text-2xl">Script</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {[["trouble-brewing", "Trouble Brewing + Buchón - Mayordomo"], ["trouble-brewing-base", "Trouble Brewing"], ["bad-moon-rising", "Bad Moon Rising"]].map(([id, label]) => (
+              <Button key={id} variant="secondary" className={`w-full border shadow-none ${selectedScript === id ? "border-ink/60 bg-[#c8cbd1] text-[#24242a]" : "border-ink/30"}`} disabled={id !== "trouble-brewing"} aria-pressed={selectedScript === id} onClick={() => dispatch({ type: "SET", key: "scriptId", value: id })}>
+                {label}
+              </Button>
+            ))}
+          </CardContent>
+        </Card>
       </div>
     </div>
     </>

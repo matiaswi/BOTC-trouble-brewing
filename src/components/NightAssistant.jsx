@@ -21,6 +21,7 @@ import {
   roleName,
   suggestPingInfo,
   teamOf,
+  winCheck,
 } from "../state/logic.js";
 import { PlayerSelect, RoleChip, RoleSelect } from "./ui.jsx";
 
@@ -128,6 +129,7 @@ export function nightDecorations(state, step, data) {
 
 export default function NightAssistant({ setPicker, onShow }) {
   const { state, dispatch } = useStore();
+  const gameEnded = !!winCheck(state);
   const panelRef = useRef(null);
   const { n, steps, idx, step, data } = useNight();
   const [slot, setSlot] = useState(null);
@@ -165,13 +167,14 @@ export default function NightAssistant({ setPicker, onShow }) {
   };
 
   useEffect(() => {
-    if (!slot) return setPicker(null);
+    if (!slot || gameEnded) return setPicker(null);
     setPicker(() => (id) => choose(slot, id));
     return () => setPicker(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slot, step?.id, d.resolved, state.poisonTarget]);
+  }, [slot, step?.id, d.resolved, state.poisonTarget, gameEnded]);
 
   const go = (dir) => {
+    if (gameEnded) return;
     let j = idx + dir;
     while (j > 0 && j < steps.length - 1 && !steps[j].active) j += dir;
     j = Math.max(0, Math.min(steps.length - 1, j));
@@ -215,6 +218,7 @@ export default function NightAssistant({ setPicker, onShow }) {
             key={s.id}
             role="listitem"
             type="button"
+            disabled={gameEnded}
             onClick={() => dispatch({ type: "NIGHT_GOTO", step: i, stepId: s.id })}
             title={s.skipReason ?? s.title}
             className={cn(
@@ -249,7 +253,11 @@ export default function NightAssistant({ setPicker, onShow }) {
           )}
         </CardHeader>
         <CardContent className="flex flex-col gap-3">
-          {!step.active && step.id === "_rose" ? (
+          {step.id === "diablillo" && d.resolved ? (
+            <Button size="sm" variant="secondary" onClick={() => dispatch({ type: "UNDO_DEMON_ATTACK" })}>
+              <Undo2 /> Deshacer
+            </Button>
+          ) : !step.active && step.id === "_rose" ? (
             <PhaseNotice title="Paso omitido">{step.skipReason}</PhaseNotice>
           ) : !step.active ? (
             <Alert tone="info" title={step.id === "_rose" ? "Paso omitido" : "No se despierta"}>
@@ -263,19 +271,19 @@ export default function NightAssistant({ setPicker, onShow }) {
 
       <div className="flex gap-2">
         {step.id === "_dusk" && n > 1 && (
-          <Button variant="secondary" size="lg" className="h-10" onClick={() => dispatch({ type: "RESUME_DAY" })}>
+          <Button variant="secondary" size="lg" className="h-10" disabled={gameEnded} onClick={() => dispatch({ type: "RESUME_DAY" })}>
             <Undo2 /> Día {n - 1}
           </Button>
         )}
-        <Button variant="secondary" size="lg" onClick={() => go(-1)} disabled={idx === 0} aria-label="Paso anterior">
+        <Button variant="secondary" size="lg" onClick={() => go(-1)} disabled={gameEnded || idx === 0} aria-label="Paso anterior">
           <ChevronLeft />
         </Button>
         {isLast ? (
-          <Button size="lg" className="flex-1" onClick={() => dispatch({ type: "START_DAY" })}>
+          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} onClick={() => dispatch({ type: "START_DAY" })}>
             <Sun /> Comenzar Día {n}
           </Button>
         ) : (
-          <Button size="lg" className="flex-1" onClick={() => go(1)}>
+          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} onClick={() => go(1)}>
             Siguiente <ChevronRight />
           </Button>
         )}
@@ -571,7 +579,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <SlotPicker {...sp} label="Elige a" k="target" showRole showRoleIcon />
           {target && (
             <>
-            <div className="text-center text-xl">
+            <div className="text-center text-base">
               <span className={cn(!hasSelector && "inline-block border border-ink bg-pink px-2 py-1 text-on-bright")}>
                 {hasSelector ? "Rol real:" : "Rol a mostrar:"} <RoleChip roleId={target.role} />
               </span>
@@ -658,7 +666,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <ImpairedNote players={alive} />
           {ex && (
             <>
-            <div className="text-center text-xl">
+            <div className="text-center text-base">
               <span className={cn(!hasSelector && "inline-block border border-ink bg-pink px-2 py-1 text-on-bright")}>
                 {hasSelector ? "Rol real:" : "Rol a mostrar:"} <RoleChip roleId={ex.role} />
               </span>
@@ -837,23 +845,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     dispatch({ type: "NIGHT_NEXT_ACTIVE", fromId: "diablillo" });
   };
 
-  if (d.resolved) {
-    const newImp = d.newDemon ? byId(state, d.newDemon) : null;
-    return (
-      <>
-        <Button
-          size="sm"
-          variant="secondary"
-          onClick={() => {
-            if (d.victim && !byId(state, d.victim)?.alive) dispatch({ type: "TOGGLE_ALIVE", id: d.victim });
-            patch({ resolved: false, victim: null, text: null, newDemon: null });
-          }}
-        >
-          <Undo2 /> Deshacer {d.newDemon ? "(revisá roles a mano)" : ""}
-        </Button>
-      </>
-    );
-  }
+  if (d.resolved) return null;
 
   const minions = state.players.filter((p) => p.alive && teamOf(p) === "minion" && p.id !== imp.id);
   const sortedMinions = [...minions].sort((a, b) => (b.role === "mujer") - (a.role === "mujer"));
