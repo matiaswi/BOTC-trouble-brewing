@@ -10,13 +10,9 @@ export default function SetupSeats({ settings, setSettings }) {
   const [name, setName] = useState("");
   const [bulk, setBulk] = useState("");
   const [showBulk, setShowBulk] = useState(false);
-  const [duplicateError, setDuplicateError] = useState(false);
   const count = state.players.length;
-
-  const hasDuplicateNames = () => {
-  const names = state.players.map((p) => p.name.trim().toLowerCase());
-  return new Set(names).size !== names.length;
-};
+  const names = state.players.map((p) => p.name.trim().toLowerCase()).filter(Boolean);
+  const hasDuplicateNames = new Set(names).size !== names.length;
 
   const add = (e) => {
     e?.preventDefault();
@@ -131,14 +127,9 @@ export default function SetupSeats({ settings, setSettings }) {
             <Button
               size="lg"
               className="w-full"
-              disabled={count < MIN_PLAYERS}
+              disabled={count < MIN_PLAYERS || hasDuplicateNames}
               onClick={() => {
-                if (hasDuplicateNames()) {
-                  setDuplicateError(true);
-                  return;
-                }
-
-                setDuplicateError(false);
+                if (hasDuplicateNames) return;
                 dispatch({ type: "SET", key: "phase", value: "roles" });
                 dispatch({ type: "SET", key: "setupStep", value: "bag" });
               }}
@@ -146,7 +137,7 @@ export default function SetupSeats({ settings, setSettings }) {
               Siguiente<ArrowRight />
             </Button>
 
-            {duplicateError && (
+            {hasDuplicateNames && (
               <Alert tone="warning" className="w-full">
                 <div className="w-full text-center font-semibold">
                   Hay nombres repetidos.

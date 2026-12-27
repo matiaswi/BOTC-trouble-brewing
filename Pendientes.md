@@ -1,5 +1,5 @@
 
-Orden de despertarse del mayordomo
+
 Que no se permita avanzar en la fase de noche hasta que se haya seleccionado al o a los jugadores que deben seleccionarse.
 
 SIGUIENTES PASO:
