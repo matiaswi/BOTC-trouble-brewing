@@ -84,9 +84,24 @@ export default function SeatCircle({
 
   const besideModerator = (index) => players.length > 1 && (index === 0 || index === players.length - 1);
 
-  const arrowPaths = arrows.flatMap(({ from, to }, i) => {
-    const fromIndex = players.findIndex((p) => p.id === from);
+  const arrowPaths = arrows.flatMap(({ from, to, fromCenter, color, strokeWidth, noHead }, i) => {
     const toIndex = players.findIndex((p) => p.id === to);
+    if (fromCenter) {
+      if (toIndex < 0) return [];
+      const target = centerOf(toIndex);
+      const directionLength = Math.hypot(target.x - centerX, target.y - centerY) || 1;
+      const start = {
+        x: centerX + ((target.x - centerX) / directionLength) * 96,
+        y: centerY + ((target.y - centerY) / directionLength) * 96,
+      };
+      const ux = (target.x - centerX) / directionLength;
+      const uy = (target.y - centerY) / directionLength;
+      const end = edgeToward(target, { x: centerX, y: centerY }, besideModerator(toIndex) ? 28 : 18);
+      const base = { x: end.x - ux * 30, y: end.y - uy * 30 };
+      const head = `${end.x},${end.y} ${base.x - uy * 18},${base.y + ux * 18} ${base.x + uy * 18},${base.y - ux * 18}`;
+      return [{ key: `center-${to}`, d: `M ${start.x} ${start.y} L ${base.x + ux} ${base.y + uy}`, head, color, strokeWidth }];
+    }
+    const fromIndex = players.findIndex((p) => p.id === from);
     if (fromIndex < 0 || toIndex < 0) return [];
     const a = centerOf(fromIndex);
     const b = centerOf(toIndex);
@@ -102,7 +117,7 @@ export default function SeatCircle({
       const bend = token * 0.55;
       const c1 = { x: start.x + inward.x * loop - tangent.x * bend, y: start.y + inward.y * loop - tangent.y * bend };
       const c2 = { x: end.x + inward.x * loop + tangent.x * bend, y: end.y + inward.y * loop + tangent.y * bend };
-      return [{ key: `${from}-${to}-self`, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}` }];
+      return [{ key: `${from}-${to}-self`, d: `M ${start.x} ${start.y} C ${c1.x} ${c1.y} ${c2.x} ${c2.y} ${end.x} ${end.y}`, noHead }];
     }
     const start = edgeToward(a, center);
     const end = edgeToward(b, center, besideModerator(toIndex) ? 28 : 16);
@@ -141,7 +156,7 @@ export default function SeatCircle({
         if (!best || score < best.score) best = { score, c1, c2 };
       }
     }
-    return [{ key: `${from}-${to}`, d: `M ${start.x} ${start.y} C ${best.c1.x} ${best.c1.y} ${best.c2.x} ${best.c2.y} ${end.x} ${end.y}` }];
+    return [{ key: `${from}-${to}`, d: `M ${start.x} ${start.y} C ${best.c1.x} ${best.c1.y} ${best.c2.x} ${best.c2.y} ${end.x} ${end.y}`, noHead }];
   });
 
 const leftIndex = players.reduce(
@@ -283,8 +298,13 @@ const extremeIndices = new Set(
               })}
             </mask>
           </defs>
-          {arrowPaths.map((path) => (
-            <path key={path.key} d={path.d} fill="none" stroke="var(--color-green-300, #86efac)" strokeWidth="1.8" strokeLinecap="round" markerEnd={`url(#${arrowMarker})`} mask={`url(#${arrowMarker}-cards)`} />
+          {arrowPaths.map((path) => path.head ? (
+            <g key={path.key} mask={`url(#${arrowMarker}-cards)`}>
+              <path d={path.d} fill="none" stroke={path.color} strokeWidth={path.strokeWidth} strokeLinecap="butt" />
+              <polygon points={path.head} fill={path.color} />
+            </g>
+          ) : (
+            <path key={path.key} d={path.d} fill="none" stroke={path.color ?? "var(--color-green-300, #86efac)"} strokeWidth={path.strokeWidth ?? 1.8} strokeLinecap="round" markerEnd={path.noHead ? undefined : `url(#${arrowMarker})`} mask={`url(#${arrowMarker}-cards)`} />
           ))}
         </svg>
       )}

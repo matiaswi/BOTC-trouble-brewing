@@ -29,7 +29,7 @@ export function RoleChip({ roleId, className, showTeam = false }) {
   );
 }
 
-export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false, selectClassName }) {
+export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false, showRoleIcon = false, selectClassName, deadIconFirst = false }) {
   return (
     <Select
       aria-label={label}
@@ -41,17 +41,17 @@ export function PlayerSelect({ state, value, onChange, label, filter = () => tru
       <option value="">{placeholder}</option>
       {state.players.filter(filter).map((p) => (
         <option key={p.id} value={p.id}>
-          {p.name}{showRole && p.role ? ` (${ROLES[p.role]?.name ?? p.role})` : ""}
-          {p.alive ? "" : " 💀"}
+          {!p.alive && deadIconFirst ? "💀 " : ""}{p.name}{showRole && p.role ? ` (${showRoleIcon && ROLES[p.role]?.icon ? `${ROLES[p.role].icon} ` : ""}${ROLES[p.role]?.name ?? p.role})` : ""}
+          {!p.alive && !deadIconFirst ? " 💀" : ""}
         </option>
       ))}
     </Select>
   );
 }
 
-export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placeholder = "— elegir rol —", className, nameFor }) {
+export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placeholder = "— elegir rol —", className, selectClassName, nameFor }) {
   return (
-    <Select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} frameClassName={className} className="h-10">
+    <Select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} frameClassName={className} className={cn("h-10", selectClassName)}>
       <option value="">{placeholder}</option>
       {TEAM_ORDER.map((t) => {
         const list = roles.filter((r) => ROLES[r].team === t);
@@ -120,11 +120,11 @@ export function RoleGrid({ roles = ROLE_IDS, isActive, isDisabled, onPick, label
 export function CountPill({ label, value, expected, tone }) {
   const ok = value === expected;
   return (
-    <div className={cn("flex flex-col items-center border border-ink px-3 py-1.5 shadow-brutal-sm", ok ? "bg-lime-soft" : "bg-orange-soft")}>
+    <div className={cn("flex flex-col items-center border border-ink px-3 py-1.5 shadow-brutal-sm", ok ? "bg-emerald-600 text-white" : "bg-orange-200 text-orange-950")}>
       <span className="text-xs font-bold uppercase">{label}</span>
       <span className="text-xl font-black">
         {value}
-        <span className="text-sm font-semibold text-ink-muted">/{expected}</span>
+        <span className="text-sm font-semibold">/{expected}</span>
       </span>
     </div>
   );

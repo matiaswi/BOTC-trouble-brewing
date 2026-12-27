@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Dialog, Tabs, cn } from "@streamuilib/react";
-import { Moon, RefreshCcw, Sun } from "lucide-react";
+import { Moon, RefreshCcw, Sun, Volume2, VolumeX } from "lucide-react";
 import { useStore, loadSettings, saveSettings } from "./state/store.jsx";
 import { alivePlayers, isEvil, phaseLabel, votesNeeded, winCheck } from "./state/logic.js";
 import SetupSeats from "./components/SetupSeats.jsx";
@@ -11,6 +11,7 @@ import DayPanel, { dayDecorations } from "./components/DayPanel.jsx";
 import { AlertsDialog, PlayerDialog, ShowCard } from "./components/Overlays.jsx";
 import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAM_COLORS } from "./data/roles.js";
+import { useNightMusic } from "./hooks/useNightMusic.js";
 
 export default function App() {
   const { state } = useStore();
@@ -22,6 +23,16 @@ export default function App() {
     saveSettings(s);
   };
   const ticker = useTimerTicker();
+  const music = useNightMusic(state.phase === "game" && state.isNight, state.phase !== "seats");
+  const gameEnded = !!winCheck(state);
+  const wasGameEnded = useRef(gameEnded);
+
+  useEffect(() => {
+    if (wasGameEnded.current && !gameEnded && state.phase === "game") {
+      music.resume();
+    }
+    wasGameEnded.current = gameEnded;
+  }, [gameEnded, state.phase, music.resume]);
 
   useEffect(() => {
     document.documentElement.classList.toggle("dark", !!settings.dark);
@@ -71,6 +82,7 @@ export default function App() {
             settings={settings}
             setSettings={setSettings}
             ticker={ticker}
+            music={music}
             confirm={confirm}
             setConfirm={setConfirm}
           />
@@ -83,6 +95,7 @@ export default function App() {
               <Game
                 settings={settings}
                 ticker={ticker}
+                music={music}
                 onEnterTimerFullscreen={() => setTimerFullscreen(true)}
               />
             )}
@@ -96,7 +109,7 @@ export default function App() {
 
 // ---------------------------------------------------------------------------
 
-function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
+function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
   const { state, dispatch } = useStore();
   const inGame = state.phase === "game";
 
@@ -111,20 +124,20 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
             <h1 className="text-base font-black sm:text-lg">Blood on the Clocktower</h1>
             <div className="text-xs text-ink-muted">Trouble Brewing + Buchón - Mayordomo</div>
           </div>
-          <Badge tone={!inGame ? "paper" : state.isNight ? "violet" : "orange"} className="ml-2">
-            {state.isNight && inGame ? "🌙 " : inGame ? "☀️ " : ""}
-            {phaseLabel(state)}
-          </Badge>
           {inGame && (ticker.running || ticker.finished) && (
             <Badge tone={ticker.finished ? "pink" : "lime"} className={cn("font-mono tabular-nums", ticker.finished && "timer-flash")}>
               ⏱ {ticker.finished ? "¡TIEMPO!" : fmt(ticker.remaining)}
             </Badge>
           )}
         </div>
+        <Button size="sm" variant={music.status === "blocked" ? "pink" : "secondary"} disabled={music.status === "loading"} onClick={music.toggle} aria-pressed={music.enabled}>
+          {music.status === "blocked" ? <span aria-hidden="true">🔊</span> : music.enabled ? <Volume2 /> : <VolumeX />}
+          {music.status === "loading" ? "Cargando música…" : music.status === "error" ? "Reintentar música" : music.status === "blocked" ? "Activar música automática" : "Música"}
+        </Button>
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
-        <Button size="sm" variant="pink" onClick={() => setConfirm(true)}>
+        <Button size="sm" variant={winCheck(state) ? "pink" : "secondary"} onClick={() => setConfirm(true)}>
           <RefreshCcw /> Nueva partida
         </Button>
       </div>
@@ -135,12 +148,11 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
         title="¿Empezar una nueva partida?"
         footer={
               <div className="flex w-full justify-center gap-2">
-                <Button variant="secondary" onClick={() => setConfirm(false)}>
-                  Cancelar
-                </Button>
                 <Button
+                  className="min-w-[200px]"
                   disabled={!state.players.length}
                   onClick={() => {
+                    music.stopNow(true);
                     dispatch({ type: "NEW_GAME", keepPlayers: true });
                     setConfirm(false);
                   }}
@@ -148,13 +160,17 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
                   Misma ronda
                 </Button>
                 <Button
-                  variant="pink"
+                  variant="secondary"
                   onClick={() => {
+                    music.stopNow(true);
                     dispatch({ type: "NEW_GAME", keepPlayers: false });
                     setConfirm(false);
                   }}
                 >
                   Borrar todo
+                </Button>
+                <Button variant="secondary" onClick={() => setConfirm(false)}>
+                  Cancelar
                 </Button>
               </div>
             }
@@ -171,7 +187,7 @@ function Header({ settings, setSettings, ticker, confirm, setConfirm }) {
 
 // ---------------------------------------------------------------------------
 
-function Game({ settings, ticker, onEnterTimerFullscreen }) {
+function Game({ settings, ticker, music, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
   const [picker, setPicker] = useState(null);
   const [openPlayer, setOpenPlayer] = useState(null);
@@ -181,13 +197,20 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
   const [dayAbilityTarget, setDayAbilityTarget] = useState(null);
   const night = useNight();
   const winner = winCheck(state);
+  const gameEnded = !!winner;
+
+  useEffect(() => {
+    if (!gameEnded) return;
+    const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    window.scrollTo({ top: 0, behavior: reducedMotion ? "instant" : "smooth" });
+  }, [gameEnded]);
 
   const deco = state.isNight ? nightDecorations(state, night.step, night.data) : dayDecorations(state, exec, dayAbilityPick, dayAbilityTarget);
   const alive = alivePlayers(state);
   const evilAlive = alive.filter(isEvil).length;
 
   const onSeatClick = (id) => {
-    if (picker) picker(id);
+    if (picker && !gameEnded) picker(id);
     else setOpenPlayer(id);
   };
 
@@ -219,17 +242,17 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
       {winner && (
         <Alert
           tone={winner.team === "bien" ? "success" : "danger"}
-            style={{ backgroundColor: TEAM_COLORS[winner.team], color: winner.team === "mal" ? "#000" : undefined }}
-          title={winner.team === "bien" ? "¡Gana el equipo del Bien!" : "¡Gana el equipo del Mal!"}
-          action={
-            state.winner && (
-              <Button size="sm" variant="secondary" onClick={() => dispatch({ type: "SET_WINNER", winner: null })}>
-                Deshacer / seguir jugando
-              </Button>
-            )
-          }
+          icon={null}
+          className="[&>div>p]:text-center [&>div>p]:text-lg [&>div>div]:text-center [&>div>div]:text-base"
+          style={{ "--victory-team": winner.team === "mal" ? "#ef4444" : "#93c5fd", backgroundColor: TEAM_COLORS[winner.team], color: winner.team === "mal" ? "#000" : undefined }}
+          title={winner.team === "bien" ? "¡Ganó el equipo del Bien!" : "¡Ganó el equipo del Mal!"}
         >
-          {winner.reason}
+          <div className="flex flex-col items-center gap-3">
+            <span>{winner.reason}</span>
+            <Button variant="pink" disabled={music.finished} onClick={music.finish}>
+              <span aria-hidden="true">🏁</span> Finalizar partida y ver métricas
+            </Button>
+          </div>
         </Alert>
       )}
 
@@ -243,7 +266,7 @@ function Game({ settings, ticker, onEnterTimerFullscreen }) {
             moveMode={settings.moveMode}
             onMove={(fromId, toId) => dispatch({ type: "MOVE_PLAYER", fromId, toId, mode: settings.moveMode })}
             onSeatClick={onSeatClick}
-            picking={!!picker}
+            picking={!gameEnded && !!picker}
             highlight={deco.highlight}
             selected={deco.selected}
             marks={deco.marks}

@@ -90,7 +90,7 @@ export function PlayerDialog({ playerId, onClose }) {
   const civils = rolesOfTeam("civil");
 
   return (
-    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${seat}. ${p.name}`} description={role ? role.ability : "Sin rol asignado"}>
+    <Dialog open onOpenChange={(o) => !o && onClose()} title={`${seat}. ${p.name}`} description={role ? role.ability : "Sin rol asignado"} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
       <div className="flex flex-col gap-4">
         <div className="flex flex-wrap items-center gap-2">
           {role && <TeamBadge team={role.team} />}

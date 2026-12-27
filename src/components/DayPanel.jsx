@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, cn } from "@streamuilib/react";
+import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
 import { Gavel, Moon, Undo2, X } from "lucide-react";
 import { useStore } from "../state/store.jsx";
-import { alivePlayers, byId, holdersOf, roleName, votesNeeded } from "../state/logic.js";
+import { alivePlayers, byId, holdersOf, roleName, votesNeeded, winCheck } from "../state/logic.js";
 import { PlayerSelect } from "./ui.jsx";
 import TimerCard from "./Timer.jsx";
 
@@ -28,6 +28,7 @@ export function dayDecorations(state, exec, abilityPick, abilityTarget) {
  */
 export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick, setAbilityPick, abilityTarget, setAbilityTarget, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
+  const gameEnded = !!winCheck(state);
   const panelRef = useRef(null);
   const [showAbilities, setShowAbilities] = useState(false);
   const alive = alivePlayers(state);
@@ -37,7 +38,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
 
   useEffect(() => {
     const onKey = (event) => {
-      if (panelRef.current?.closest('[role="tabpanel"][hidden]') || !hasAbilities) return;
+      if (gameEnded || panelRef.current?.closest('[role="tabpanel"][hidden]')) return;
       if (event.target.closest?.("input, select, textarea, dialog[open], [role='tablist']")) return;
       if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
         event.preventDefault();
@@ -47,11 +48,12 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [hasAbilities]);
+  }, [gameEnded]);
 
   // Con el modo ejecución activo, tocar la ronda elige a quién se ejecuta.
   useEffect(() => {
-    if (exec && !executedToday) {
+    if (gameEnded) setPicker(null);
+    else if (exec && !executedToday) {
       setPicker(() => (id) => byId(state, id) && setExec({ target: id }));
     } else if (abilityPick) {
       setPicker(() => (id) => {
@@ -69,7 +71,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
     } else setPicker(null);
     return () => setPicker(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [!!exec, executedToday?.id, state.players, abilityPick]);
+  }, [!!exec, executedToday?.id, state.players, abilityPick, gameEnded]);
 
   const execute = (id) => {
     dispatch({ type: "EXECUTE", id });
@@ -97,27 +99,13 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
               </Button>
             </>
           ) : !exec ? (
-            <Button size="lg" variant="pink" className="text-lg" onClick={() => setExec({ target: null })}>
+              <Button size="lg" variant="pink" className="text-lg" disabled={gameEnded} onClick={() => setExec({ target: null })}>
               <Gavel /> Ejecutar a un jugador
             </Button>
           ) : (
             <>
-              <p className="text-sm font-semibold">Tocá en la ronda (o acá) a quién ejecutar:</p>
-              <div className="grid grid-cols-2 gap-1.5 sm:grid-cols-3">
-                {state.players.map((p) => (
-                    <button
-                      key={p.id}
-                      type="button"
-                      onClick={() => setExec({ target: p.id })}
-                      className={cn(
-                        "cursor-pointer truncate border-2 border-ink px-2 py-2 text-left text-sm font-semibold shadow-brutal-sm",
-                        exec.target === p.id ? "bg-pink text-on-bright" : "bg-paper-raised",
-                      )}
-                    >
-                     {!p.alive && "💀 "}{p.name}
-                    </button>
-                  ))}
-              </div>
+              <p className="text-sm font-semibold">Tocá en la ronda a quién ejecutar.</p>
+              <PlayerSelect state={state} label="Quién ejecutar" value={exec.target} onChange={(target) => setExec({ target })} placeholder="— elegir jugador —" showRole showRoleIcon deadIconFirst />
               <div className="flex gap-2">
                 <Button variant="pink" className="flex-1" disabled={!exec.target} onClick={() => execute(exec.target)}>
                   <Gavel /> {exec.target ? `Ejecutar a ${byId(state, exec.target)?.name}` : "Elegí un jugador"}
@@ -130,24 +118,32 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
           )}
         </CardContent>
       </Card>
-      {showAbilities && hasAbilities ? (
+      {showAbilities ? (
         <div className="day-panel-slide-in flex flex-col gap-3">
-          <VirginCard onPick={setAbilityPick} abilityPick={abilityPick} nominator={abilityTarget} setNominator={setAbilityTarget} />
-          <SlayerCard onPick={setAbilityPick} target={abilityTarget} setTarget={setAbilityTarget} abilityPick={abilityPick} />
-          <Button variant="secondary" onClick={() => (setShowAbilities(false), setAbilityPick(null))}>← Volver al timer</Button>
+          {hasAbilities ? (
+            <>
+              <VirginCard onPick={setAbilityPick} abilityPick={abilityPick} nominator={abilityTarget} setNominator={setAbilityTarget} />
+              <SlayerCard onPick={setAbilityPick} target={abilityTarget} setTarget={setAbilityTarget} abilityPick={abilityPick} />
+            </>
+          ) : (
+            <Card tone="blue">
+              <CardContent className="py-4">No hay ningún rol en juego que tenga habilidades de día.</CardContent>
+            </Card>
+          )}
+          <Button size="sm" variant="secondary" onClick={() => (setShowAbilities(false), setAbilityPick(null))}>← Volver al timer</Button>
         </div>
       ) : (
         <div className="day-panel-slide-in flex flex-col gap-2">
           <TimerCard ticker={ticker} onEnterFullscreen={onEnterTimerFullscreen} />
-          {hasAbilities && <Button variant="secondary" onClick={() => setShowAbilities(true)}>Habilidades del día →</Button>}
+          <Button size="sm" variant="secondary" disabled={gameEnded} onClick={() => setShowAbilities(true)}>Habilidades de día</Button>
         </div>
       )}
 
       <div className="flex gap-2">
-        <Button variant="secondary" onClick={() => (setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "RESUME_NIGHT" }))} title="Volver a la noche anterior">
+        <Button variant="secondary" disabled={gameEnded} onClick={() => (setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "RESUME_NIGHT" }))} title="Volver a la noche anterior">
           <Undo2 /> Noche {state.night}
         </Button>
-        <Button size="lg" className="flex-1" onClick={() => (setExec(null), setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "START_NIGHT" }))}>
+        <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} onClick={() => (setExec(null), setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "START_NIGHT" }))}>
           <Moon /> Iniciar Noche {state.day + 1}
         </Button>
       </div>

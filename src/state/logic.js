@@ -9,6 +9,14 @@ export const isDrunk = (p) => p?.role === "borracho";
 /** Borracho o envenenado: la habilidad no funciona y la info puede ser falsa. */
 export const isImpaired = (p) => !!p && (p.poisoned || isDrunk(p));
 
+/** Cartas con las que el Espía o el Recluso pueden registrarse. */
+export function registrationRoles(player) {
+  const teams = player?.role === "espia" ? ["civil", "forastero"]
+    : player?.role === "recluso" ? ["minion", "demonio"] : null;
+  if (!teams) return null;
+  return Object.keys(ROLES).filter((id) => id === player.role || teams.includes(ROLES[id].team));
+}
+
 export const byId = (state, id) => state.players.find((p) => p.id === id);
 export const nameOf = (state, id) => byId(state, id)?.name ?? "—";
 export const roleName = (id) => (id ? ROLES[id]?.name : "—");
@@ -84,6 +92,27 @@ export function chefPairs(state) {
     if (isEvil(ps[i]) && isEvil(ps[(i + 1) % n])) pairs++;
   }
   return pairs;
+}
+
+/** Cada pareja puede registrar al Recluso o al Espía de forma independiente. */
+export function chefResults(state) {
+  const players = state.players;
+  if (players.length < 2) return [0];
+  const flexible = (p) => p.role === "recluso" || p.role === "espia";
+  let results = new Set([0]);
+  for (let i = 0; i < players.length; i++) {
+    const a = players[i];
+    const b = players[(i + 1) % players.length];
+    const canCount = (flexible(a) || isEvil(a)) && (flexible(b) || isEvil(b));
+    const mustCount = !flexible(a) && !flexible(b) && isEvil(a) && isEvil(b);
+    const next = new Set();
+    for (const count of results) {
+      if (!mustCount) next.add(count);
+      if (canCount) next.add(count + 1);
+    }
+    results = next;
+  }
+  return [...results].sort((a, b) => a - b);
 }
 
 /** Vecinos vivos más cercanos a cada lado. */
@@ -271,7 +300,7 @@ export function nightSteps(state, n) {
       if (!minions.length) continue;
       steps.push({
         id,
-        title: "Reconocimiento del Mal",
+        title: "Reconocimiento del equipo del Mal",
         icon: "😈👥",
         holders: minions.map((p) => p.id),
         active: true,
@@ -283,7 +312,7 @@ export function nightSteps(state, n) {
       if (!demons.length) continue;
       steps.push({
         id,
-        title: "Info del Demonio",
+        title: "Bluffs del Demonio",
         icon: "😈",
         holders: demons.map((p) => p.id),
         active: true,
@@ -297,7 +326,7 @@ export function nightSteps(state, n) {
 
       steps.push({
         id,
-        title: "Info de los Minions",
+        title: "Bluffs de los Minions",
         icon: "👥",
         holders: minions.map((p) => p.id),
         active: true,
@@ -398,7 +427,7 @@ export function winCheck(state) {
   }
   const alive = alivePlayers(state);
   if (alive.length <= 2 && alive.some((p) => p.role === "diablillo")) {
-    return { team: "mal", reason: "Quedan solo 2 jugadores vivos y uno es el Demonio." };
+    return { team: "mal", reason: "Quedan solo 2 jugadores vivos." };
   }
   return null;
 }

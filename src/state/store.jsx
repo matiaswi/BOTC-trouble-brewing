@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
-import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf } from "./logic.js";
+import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf, registrationRoles, winCheck } from "./logic.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -29,6 +29,8 @@ export function initialState(timerMinutes = 5) {
   return {
     phase: "seats", // seats → roles → game
     setupStep: "bag", // bag → assign → extras
+    scriptId: "trouble-brewing",
+    lastPlayedScriptId: "trouble-brewing",
     players: [],
     bag: [],
     drunkToken: null,
@@ -52,6 +54,7 @@ export function initialState(timerMinutes = 5) {
     virginUsed: false,
     slayerUsed: false,
     winner: null,
+    victoryLogId: null,
     alerts: [],
     log: [],
     timer: { minutes: timerMinutes, endsAt: null, remaining: timerMinutes * 60000, firedAt: null },
@@ -93,35 +96,43 @@ function syncNightDecision(s, stepId, data, patch) {
   const target = playerMention(s, data.target);
   const a = playerMention(s, data.p1);
   const b = playerMention(s, data.p2);
-  const relevant = ["target", "p1", "p2", "role", "none", "resolved"].some((key) => key in patch);
+  const relevant = ["target", "p1", "p2", "role", "none", "resolved", "shownRole"].some((key) => key in patch);
   if (!relevant) return;
 
   const night = s.nights[s.night];
   night.decisionActors ??= {};
   const holders = holdersOf(s, stepId);
-  const holder = holders.find((p) => p.alive) ?? holders.find((p) => p.death?.n === s.night);
+  const holder = stepId === "criador"
+    ? holders.find((p) => p.death?.when === "noche" && p.death?.n === s.night) ?? holders.find((p) => p.alive)
+    : holders.find((p) => p.alive) ?? holders.find((p) => p.death?.n === s.night);
   if (!night.decisionActors[stepId] && holder) night.decisionActors[stepId] = holder.id;
-  const actor = roleMention(stepId, byId(s, night.decisionActors[stepId])?.name);
+  const actorPlayer = byId(s, night.decisionActors[stepId]);
+  const drunkActor = actorPlayer?.role === "borracho";
+  const actor = drunkActor
+    ? `El Borracho (creyéndose ${ROLES[stepId]?.name ?? stepId})${actorPlayer.name ? ` (${actorPlayer.name})` : ""}`
+    : roleMention(stepId, actorPlayer?.name);
+  const actorIcon = drunkActor ? ROLES.borracho.icon : ROLES[stepId]?.icon;
 
   let text = null;
-  if (stepId === "envenenador" && target) text = `🧪 ${actor} envenenó ${target}.`;
-  if (stepId === "monje" && target) text = `✝️ ${actor} protegió ${target}.`;
-  if (stepId === "criador" && target) text = `🐦 ${actor} eligió ${target}.`;
-  if (stepId === "adivina" && a && b) text = `🔮 ${actor} señaló ${a} y ${b}.`;
+  if (stepId === "envenenador" && target) text = `${actorIcon} ${actor} envenenó ${target}.`;
+  if (stepId === "monje" && target) text = `${actorIcon} ${actor} protegió ${target}.`;
+  if (stepId === "criador" && target) text = `${actorIcon} ${actor} eligió ${target}.`;
+  if (stepId === "adivina" && a && b) text = `${actorIcon} ${actor} señaló ${a} y ${b}.`;
   if (stepId === "diablillo" && target) {
-    text = `😈 ${actor} atacó ${target}${data.targetWasDead ? ", pero ya estaba muerto" : ""}.`;
+    text = `${actorIcon} ${actor} atacó ${target}${data.targetWasDead ? ", pero ya estaba muerto" : ""}.`;
   }
   if (["lavandera", "bibliotecario", "investigador"].includes(stepId)) {
     const role = ROLES[data.role];
-    if (stepId === "bibliotecario" && data.none) text = `📚 ${actor} recibió la información de que hay 0 Forasteros.`;
+    if (stepId === "bibliotecario" && data.none) text = `${actorIcon} ${actor} recibió la información de que hay 0 Forasteros.`;
     else if (a && b && role) {
       const playerWithRole = (id) => {
         const p = byId(s, id);
         return `${p.name} (${ROLES[p.role]?.name ?? "sin rol"})`;
       };
-      text = `${ROLES[stepId].icon} ${roleMention(stepId)} vió la carta de ${role.name} y se le señaló a ${playerWithRole(data.p1)} y ${playerWithRole(data.p2)}.`;
+      text = `${actorIcon} ${drunkActor ? actor : roleMention(stepId)} vió la carta de ${role.name} y se le señaló a ${playerWithRole(data.p1)} y ${playerWithRole(data.p2)}.`;
     }
   }
+  if (actorPlayer?.poisoned) text = null;
 
   night.decisionLogs ??= {};
   const id = night.decisionLogs[stepId];
@@ -135,6 +146,48 @@ function syncNightDecision(s, stepId, data, patch) {
     log(s, text);
     night.decisionLogs[stepId] = s.log[s.log.length - 1].id;
   }
+
+  if (stepId === "criador" || stepId === "sepulturero") {
+    const revealedPlayer = stepId === "criador" ? byId(s, data.target)
+      : s.lastExecution?.day === s.night - 1 ? byId(s, s.lastExecution.id) : null;
+    const selectedRole = !data.shownFor || data.shownFor === revealedPlayer?.id ? data.shownRole : null;
+    const possibleRoles = registrationRoles(revealedPlayer);
+    const shownId = isImpaired(actorPlayer) ? selectedRole
+      : possibleRoles ? (possibleRoles.includes(selectedRole) ? selectedRole : null) : revealedPlayer?.role;
+    const shown = revealedPlayer && actorPlayer ? ROLES[shownId] : null;
+    const subject = revealedPlayer ? `${revealedPlayer.name} (${ROLES[revealedPlayer.role]?.name ?? "sin rol"})` : null;
+    const revealText = shown && subject
+      ? `${actorIcon} ${actor} vio la carta de ${shown.icon} ${shown.name} ante ${stepId === "sepulturero" ? " " : ""}${subject}.`
+      : null;
+    night.revealLogs ??= {};
+    const revealId = night.revealLogs[stepId];
+    const revealEntry = s.log.find((item) => item.id === revealId);
+    if (!revealText) {
+      if (revealEntry) s.log = s.log.filter((item) => item.id !== revealId);
+      delete night.revealLogs[stepId];
+    } else if (revealEntry) {
+      revealEntry.text = revealText;
+    } else {
+      night.revealLogs[stepId] = log(s, revealText);
+    }
+  }
+
+  if (stepId === "diablillo") {
+    const mayor = byId(s, data.target);
+    const destination = playerMention(s, data.redirect);
+    const redirectText = data.resolved && data.redirected && mayor?.role === "alcalde" && destination
+      ? `${ROLES.alcalde.icon} ${roleMention("alcalde", mayor.name)} redirigió el ataque ${destination}.`
+      : null;
+    const redirectEntry = s.log.find((item) => item.id === night.redirectLogId);
+    if (!redirectText) {
+      if (redirectEntry) s.log = s.log.filter((item) => item.id !== night.redirectLogId);
+      delete night.redirectLogId;
+    } else if (redirectEntry) {
+      redirectEntry.text = redirectText;
+    } else {
+      night.redirectLogId = log(s, redirectText);
+    }
+  }
 }
 
 function recordPreparedPing(s) {
@@ -144,6 +197,12 @@ function recordPreparedPing(s) {
   if (["lavandera", "bibliotecario", "investigador"].includes(id) && data) {
     syncNightDecision(s, id, data, { role: true });
   }
+  if (id === "sepulturero") recordSepultureroReveal(s, id);
+}
+
+function recordSepultureroReveal(s, stepId) {
+  if (stepId !== "sepulturero" || !nightSteps(s, s.night).some((step) => step.id === stepId && step.active)) return;
+  syncNightDecision(s, stepId, s.nights[s.night]?.data?.[stepId] ?? {}, { shownRole: true });
 }
 
 function alert(s, tone, title, text, actions, surfaceTone, cancelAction) {
@@ -153,6 +212,7 @@ function alert(s, tone, title, text, actions, surfaceTone, cancelAction) {
 function changePlayerRole(s, p, roleId) {
   if (!p || p.role === roleId) return;
   const previousRole = p.role;
+  clearRoleEffects(s, p);
   p.role = roleId;
   if (s.phase !== "game" || !previousRole || !roleId) return;
   const currentStep = s.nights?.[s.night]?.stepId;
@@ -184,6 +244,7 @@ const CAUSES = {
 function kill(s, id, cause = "manual") {
   const p = byId(s, id);
   if (!p || !p.alive) return;
+  const previousLogIds = new Set(s.log.map((entry) => entry.id));
   const aliveBefore = alivePlayers(s).length;
   p.alive = false;
   p.death = { when: s.isNight ? "noche" : "dia", n: s.isNight ? s.night : s.day, cause };
@@ -219,34 +280,41 @@ function kill(s, id, cause = "manual") {
       alert(s, "warning", "Santo ejecutado… pero envenenado", `${p.name} estaba envenenado: no ocurre nada.`);
     } else {
       s.winner = { team: "mal", reason: `El Santo (${p.name}) fue ejecutado.` };
-      alert(s, "danger", "¡Gana el Mal!", `El Santo (${p.name}) fue ejecutado.`);
     }
   }
+  p.death.logIds = s.log.filter((entry) => !previousLogIds.has(entry.id)).map((entry) => entry.id);
+}
 
+function removeLogs(s, ids = []) {
+  const removed = new Set(ids);
+  s.log = s.log.filter((entry) => !removed.has(entry.id));
+}
+
+function deathLogIds(s, player) {
+  if (player?.death?.logIds) return player.death.logIds;
+  if (!player?.death) return [];
+  const entry = [...s.log].reverse().find((item) => item.text.startsWith(`💀 ${player.name} (`) && item.text.endsWith(`— ${CAUSES[player.death.cause] ?? player.death.cause}`));
+  return entry ? [entry.id] : [];
 }
 
 
 function clearRoleEffects(s, p) {
   if (!p) return;
 
+  // El veneno pertenece al jugador que lo aplicó, incluso si luego cambia de rol.
+  if (s.poisonerId === p.id) {
+    const target = byId(s, s.poisonTarget);
+    if (target) target.poisoned = false;
+    s.poisonTarget = null;
+    s.poisonerId = null;
+  }
+
   const clearEffects = {
-    envenenador: () => {
-      if (s.poisonerId !== p.id) return;
-
-      const t = byId(s, s.poisonTarget);
-      if (t) t.poisoned = false;
-
-      s.poisonTarget = null;
-      s.poisonerId = null;
-      log(s, "🧪 El Envenenador dejó de tener su efecto: se termina el veneno.");
-    },
-
     monje: () => {
       const monkData = s.nights?.[s.night]?.data?.monje;
       if (!monkData?.target) return;
 
       monkData.target = null;
-      log(s, "✝️ El Monje dejó de tener su efecto: se termina la protección.");
     },
   };
 
@@ -258,7 +326,10 @@ function clearRoleEffects(s, p) {
 // Reducer
 // ---------------------------------------------------------------------------
 
-function reducer(state, action) {
+function reduceState(state, action) {
+  if (["NIGHT_GOTO", "NIGHT_NEXT_ACTIVE", "START_DAY", "START_NIGHT", "RESUME_NIGHT", "RESUME_DAY", "TIMER_START"].includes(action.type) && winCheck(state)) {
+    return state;
+  }
   if (action.type === "HYDRATE") return action.state;
   const s = structuredClone(state);
 
@@ -310,6 +381,18 @@ function reducer(state, action) {
       return s;
     }
 
+    case "LOAD_SETUP": {
+      s.bag = [...action.roles];
+      s.drunkToken = action.drunkAs ?? null;
+      s.redHerring = null;
+      s.demonBluffs = [];
+      s.minionBluffs = [];
+      s.minionBluffsByRole = {};
+      s.minionBluffMode = "shared";
+      s.firstNightPrep = {};
+      return s;
+    }
+
     case "ASSIGN": {
       for (const p of s.players) {
         if (p.role === action.roleId) {
@@ -355,6 +438,7 @@ function reducer(state, action) {
     }
 
     case "START_GAME": {
+      s.lastPlayedScriptId = s.scriptId;
       s.phase = "game";
       s.isNight = true;
       s.night = 1;
@@ -372,6 +456,7 @@ function reducer(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = action.step;
       s.nights[s.night].stepId = action.stepId ?? null;
+      recordSepultureroReveal(s, action.stepId);
       if (action.stepId === "_dawn") {
         s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
       }
@@ -385,6 +470,7 @@ function reducer(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       s.nights[s.night].step = next;
       s.nights[s.night].stepId = steps[next].id;
+      recordSepultureroReveal(s, steps[next].id);
       if (steps[next].id === "_dawn") s.nights[s.night].lifeEnd = lifeSnapshot(s.players);
       return s;
     }
@@ -430,11 +516,32 @@ function reducer(state, action) {
       const np = byId(s, action.newId);
 
       if (np) {
-        clearRoleEffects(s, np);
         np.formerRole = np.role;
         changePlayerRole(s, np, "diablillo");
-        log(s, `😈 ${np.name} (${ROLES[np.formerRole]?.name}) es el nuevo Diablillo.`);
+        const logId = log(s, `😈 ${np.name} (${ROLES[np.formerRole]?.name}) es el nuevo Diablillo.`);
+        byId(s, action.impId)?.death?.logIds?.push(logId);
       }
+      return s;
+    }
+
+    case "UNDO_DEMON_ATTACK": {
+      const night = s.nights[s.night];
+      const attack = night?.data?.diablillo;
+      if (!attack?.resolved) return state;
+      const victim = byId(s, attack.victim);
+      if (victim?.death?.cause === "demonio" || victim?.death?.cause === "starpass") {
+        removeLogs(s, deathLogIds(s, victim));
+        victim.alive = true;
+        victim.death = null;
+      }
+      const successor = byId(s, attack.newDemon);
+      if (successor?.role === "diablillo" && successor.formerRole) {
+        successor.role = successor.formerRole;
+        successor.formerRole = null;
+        s.roleChanges = (s.roleChanges ?? []).filter((change) => !(change.playerId === successor.id && change.roleId === "diablillo" && change.night === s.night));
+      }
+      night.data.diablillo = { ...attack, target: null, redirect: null, resolved: false, redirected: false, victim: null, text: null, newDemon: null };
+      syncNightDecision(s, "diablillo", night.data.diablillo, { target: null, resolved: false });
       return s;
     }
 
@@ -456,11 +563,17 @@ function reducer(state, action) {
         if (isImpaired(mayor)) {
           alert(s, "warning", "Alcalde envenenado", "Quedan 3 vivos sin ejecución, pero el Alcalde está envenenado/borracho: no gana.");
         } else {
-          s.winner = { team: "bien", reason: `Quedaron 3 vivos sin ejecución y el Alcalde (${mayor.name}) sigue vivo.` };
-          alert(s, "success", "¡Gana el Bien! (Alcalde)", s.winner.reason);
+          s.winner = { team: "bien", reason: `Quedaron 3 jugadores vivos al final del día sin ocurrir ninguna ejecución, siendo el Alcalde (${mayor.name}) uno de ellos.` };
+          alert(s, "success", "¡Ganó el Bien! (Alcalde)", s.winner.reason);
           return s;
         }
       }
+      if (s.poisonTarget) {
+        const poisonedByPoisoner = byId(s, s.poisonTarget);
+        if (poisonedByPoisoner) poisonedByPoisoner.poisoned = false;
+      }
+      s.poisonTarget = null;
+      s.poisonerId = null;
       s.isNight = true;
       s.night = s.day + 1;
       s.nights[s.night] = { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) };
@@ -471,6 +584,11 @@ function reducer(state, action) {
     case "RESUME_NIGHT":
       s.isNight = true;
       return s;
+    case "RESUME_DAY":
+      s.isNight = false;
+      s.day = Math.max(0, s.night - 1);
+      s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
+      return s;
 
     // ----- Día: ejecución (nominaciones y votos se hacen fuera de la app) -----
     case "EXECUTE": {
@@ -478,7 +596,7 @@ function reducer(state, action) {
       if (!p) return state;
       if (!p.alive) {
         s.lastExecution = { id: p.id, day: s.day, alreadyDead: true };
-        log(s, `✖️ ${p.name} (${ROLES[p.role]?.name ?? "sin rol"}) fue ejecutado, pero ya estaba muerto.`);
+        s.lastExecution.logIds = [log(s, `✖️ ${p.name} (${ROLES[p.role]?.name ?? "sin rol"}) fue ejecutado, pero ya estaba muerto.`)];
       } else kill(s, action.id, "ejecucion");
       return s;
     }
@@ -486,6 +604,14 @@ function reducer(state, action) {
       const ex = s.lastExecution;
       if (!ex || ex.day !== s.day) return state;
       const p = byId(s, ex.id);
+      const oldExecutionLog = ex.alreadyDead && !ex.logIds
+        ? [...s.log].reverse().find((entry) => entry.text.startsWith(`✖️ ${p?.name} (`) && entry.at === `D${ex.day}`)
+        : null;
+      removeLogs(s, ex.logIds ?? (oldExecutionLog ? [oldExecutionLog.id] : deathLogIds(s, p)));
+      if (p?.death?.cause === "virgen") {
+        if (ex.nominationLogId) removeLogs(s, [ex.nominationLogId]);
+        s.virginUsed = false;
+      }
       if (p && !p.alive && !ex.alreadyDead) {
         p.alive = true;
         p.death = null;
@@ -500,7 +626,6 @@ function reducer(state, action) {
       }
       if (!ex.alreadyDead && s.winner?.reason?.includes(p?.name)) s.winner = null;
       s.lastExecution = null;
-      log(s, `↩️ Se deshizo la ejecución de ${p?.name}.`);
       return s;
     }
     case "VIRGIN_NOMINATED": {
@@ -514,9 +639,10 @@ function reducer(state, action) {
       } else if (teamOf(nominator) === "civil") {
         alert(s, "danger", "¡La Virgen es nominada!", `${nominator.name} es CIVIL: es ejecutado y el día termina inmediatamente.`, undefined, "blue");
         kill(s, nominator.id, "virgen");
+        if (s.lastExecution) s.lastExecution.nominationLogId = nominationLogId;
       } else if (nominator.role === "espia") {
         alert(s, "warning", "Virgen nominada por el Espía", `${nominator.name} es el Espía: podría registrarse como Civil.`, [
-          { label: "El Espía se registra como Civil y es ejecutado", variant: "pink", action: { type: "VIRGIN_EXECUTE", id: nominator.id } },
+          { label: "El Espía se registra como Civil y es ejecutado", variant: "pink", action: { type: "VIRGIN_EXECUTE", id: nominator.id, nominationLogId } },
           { label: "No pasa nada", variant: "secondary" },
         ], "blue", { type: "CANCEL_VIRGIN_NOMINATION", logId: nominationLogId });
       } else {
@@ -526,6 +652,7 @@ function reducer(state, action) {
     }
     case "VIRGIN_EXECUTE":
       kill(s, action.id, "virgen");
+      if (s.lastExecution) s.lastExecution.nominationLogId = action.nominationLogId;
       return s;
     case "CANCEL_VIRGIN_NOMINATION":
       s.virginUsed = false;
@@ -578,7 +705,10 @@ function reducer(state, action) {
     case "TOGGLE_POISON": {
       const p = byId(s, action.id);
       p.poisoned = !p.poisoned;
-      if (!p.poisoned && s.poisonTarget === p.id) s.poisonTarget = null;
+      if (!p.poisoned && s.poisonTarget === p.id) {
+        s.poisonTarget = null;
+        s.poisonerId = null;
+      }
       return s;
     }
     case "SET_NOTE": {
@@ -591,10 +721,6 @@ function reducer(state, action) {
       const p = byId(s, action.id);
       if (!p) return state;
       const previousRole = p.role;
-
-      if (p.role !== action.roleId) {
-        clearRoleEffects(s, p);
-      }
 
       changePlayerRole(s, p, action.roleId);
       p.drunkAs = action.roleId === "borracho" ? action.drunkAs ?? p.drunkAs : null;
@@ -620,7 +746,6 @@ function reducer(state, action) {
     // ----- Otros -----
     case "SET_WINNER":
       s.winner = action.winner;
-      if (action.winner) log(s, `🏁 Gana el ${action.winner.team === "bien" ? "Bien" : "Mal"}: ${action.winner.reason}`);
       return s;
     case "DISMISS_ALERT":
       s.alerts = s.alerts.filter((a) => a.id !== action.id);
@@ -661,6 +786,8 @@ function reducer(state, action) {
 
     case "NEW_GAME": {
       const fresh = initialState(s.timer.minutes);
+      fresh.lastPlayedScriptId = s.lastPlayedScriptId ?? fresh.lastPlayedScriptId;
+      fresh.scriptId = fresh.lastPlayedScriptId;
       if (action.keepPlayers && s.players.length) {
         fresh.players = s.players.map((p) => newPlayer(p.name, p.id));
         fresh.phase = "roles";
@@ -671,6 +798,20 @@ function reducer(state, action) {
       console.warn("Acción desconocida", action);
       return state;
   }
+}
+
+function reducer(state, action) {
+  const next = reduceState(state, action);
+  if (action.type === "HYDRATE" || next === state) return next;
+  const winner = winCheck(next);
+  if (winner && !winCheck(state)) {
+    next.victoryLogId = log(next, winner.team === "bien" ? "🔵 ¡Ganó el equipo del Bien! 🔵" : "🔴 ¡Ganó el equipo del Mal! 🔴");
+  } else if (!winner && winCheck(state)) {
+    const victoryId = state.victoryLogId ?? [...next.log].reverse().find((entry) => /^([🔵🔴]) ¡Ganó el equipo del (Bien|Mal)! [🔵🔴]$/.test(entry.text))?.id;
+    if (victoryId) removeLogs(next, [victoryId]);
+    next.victoryLogId = null;
+  }
+  return next;
 }
 
 // ---------------------------------------------------------------------------

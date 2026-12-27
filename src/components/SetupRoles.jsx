@@ -1,7 +1,9 @@
+import { useEffect, useState } from "react";
 import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
-import { ArrowRight, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
+import { ArrowRight, BookOpen, Dices, Eraser, Play, Shuffle, Undo2 } from "lucide-react";
 import { useStore } from "../state/store.jsx";
-import { ROLES, distribution, rolesOfTeam } from "../data/roles.js";
+import { ROLES, TEAM_COLORS, distribution, rolesOfTeam } from "../data/roles.js";
+import { SETUPS, setupRoles } from "../data/setups.js";
 import { goodRolesNotInPlay, isGood, pick, shuffle, isDrunkPing, pingShownRoles, pingTargetRoles } from "../state/logic.js";
 import SeatCircle from "./SeatCircle.jsx";
 import { CountPill, PlayerSelect, RoleChip, RoleGrid, RoleSelect, TeamBadge } from "./ui.jsx";
@@ -121,6 +123,12 @@ export default function SetupRoles({ settings, onNewGame }) {
 
 function BagStep() {
   const { state, dispatch } = useStore();
+  const selectedScript = state.scriptId ?? "trouble-brewing";
+  useEffect(() => {
+    if (selectedScript !== "trouble-brewing") {
+      dispatch({ type: "SET", key: "scriptId", value: "trouble-brewing" });
+    }
+  }, [selectedScript, dispatch]);
   const n = state.players.length;
   const hasBaron = state.bag.includes("baron");
   const dist = distribution(n, hasBaron);
@@ -142,6 +150,15 @@ function BagStep() {
   };
 
   return (
+    <>
+    <SetupCatalog>
+      <Button variant="blue" size="sm" onClick={randomBag}>
+        <Dices /> Set-up al azar
+      </Button>
+      <Button variant="secondary" size="sm" onClick={() => (dispatch({ type: "SET", key: "bag", value: [] }), dispatch({ type: "SET", key: "drunkToken", value: null }))}>
+        <Eraser /> Vaciar
+      </Button>
+    </SetupCatalog>
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_360px]">
       <Card>
         <CardHeader>
@@ -163,7 +180,7 @@ function BagStep() {
       <div className="flex flex-col gap-4">
         <Card tone={ok ? "lime" : "paper"}>
           <CardHeader>
-            <CardTitle>Set-Up para {n} jugadores</CardTitle>
+            <CardTitle className="text-center text-2xl">Set-Up para {n} jugadores</CardTitle>
           </CardHeader>
           <CardContent className="flex flex-col gap-3">
             <div className="grid grid-cols-4 gap-2">
@@ -173,15 +190,7 @@ function BagStep() {
               <CountPill label="Dem" value={counts.demonio} expected={dist.demonio} />
             </div>
             <div className="text-sm text-ink-muted">
-              En la bolsa: {state.bag.length} / {n}
-            </div>
-            <div className="flex flex-wrap gap-2">
-              <Button variant="blue" size="sm" onClick={randomBag}>
-                <Dices /> Bolsa al azar
-              </Button>
-              <Button variant="secondary" size="sm" onClick={() => (dispatch({ type: "SET", key: "bag", value: [] }), dispatch({ type: "SET", key: "drunkToken", value: null }))}>
-                <Eraser /> Vaciar
-              </Button>
+              Roles en la bolsa: {state.bag.length} / {n}
             </div>
           </CardContent>
         </Card>
@@ -211,12 +220,117 @@ function BagStep() {
 
         <Button
         size="lg"
-        disabled={state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
+        disabled={selectedScript !== "trouble-brewing" || state.bag.length !== n || !state.bag.includes("diablillo") || needsDrunkToken}
         onClick={() => dispatch({ type: "SET", key: "setupStep", value: "extras" })}
       >
         Siguiente<ArrowRight />
       </Button>
+        <Card className="mt-4">
+          <CardHeader>
+            <CardTitle className="text-center text-2xl">Script</CardTitle>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-2">
+            {[["trouble-brewing", "Trouble Brewing + Buchón - Mayordomo"], ["trouble-brewing-base", "Trouble Brewing"], ["bad-moon-rising", "Bad Moon Rising"]].map(([id, label]) => (
+              <Button key={id} variant="secondary" className={`w-full border shadow-none ${selectedScript === id ? "border-ink/60 bg-[#c8cbd1] text-[#24242a]" : "border-ink/30"}`} disabled={id !== "trouble-brewing"} aria-pressed={selectedScript === id} onClick={() => dispatch({ type: "SET", key: "scriptId", value: id })}>
+                {label}
+              </Button>
+            ))}
+          </CardContent>
+        </Card>
       </div>
+    </div>
+    </>
+  );
+}
+
+function SetupCatalog({ children }) {
+  const { state, dispatch } = useStore();
+  const [open, setOpen] = useState(false);
+  const [matchingOnly, setMatchingOnly] = useState(true);
+  const [allowAnyCount, setAllowAnyCount] = useState(false);
+  const [filters, setFilters] = useState({ civiles: "", forasteros: "", minions: "", demonio: "", autor: "" });
+  const count = state.players.length;
+  const filterFields = [
+    ["civiles", "Civiles", "civil"], ["forasteros", "Forasteros", "forastero"], ["minions", "Minions", "minion"],
+    ["demonio", "Demonio", "demonio"], ["autor", "Autor"],
+  ];
+  const filterValues = (setup, key) => Array.isArray(setup[key]) ? setup[key] : [setup[key]];
+  const entries = SETUPS.filter((setup) => (!matchingOnly || setup.jugadores === count) &&
+    filterFields.every(([key]) => !filters[key] || filterValues(setup, key).includes(filters[key])));
+  if (!matchingOnly) entries.sort((a, b) => a.jugadores - b.jugadores);
+  const hasModifiedFilters = Object.values(filters).some(Boolean);
+  const clearFilters = () => {
+    setFilters({ civiles: "", forasteros: "", minions: "", demonio: "", autor: "" });
+  };
+  const roleList = (ids) => ids.length ? ids.map((id, index) => (
+    <span key={id}>
+      {index > 0 && " · "}
+      <span className="whitespace-nowrap">{ROLES[id].icon} {ROLES[id].name}</span>
+    </span>
+  )) : "—";
+  return (
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="blue" size="sm" onClick={() => setOpen(!open)} aria-expanded={open}>
+          <BookOpen /> {open ? "Cerrar catálogo de set-ups" : "Consultar catálogo de set-ups"}
+        </Button>
+        {children}
+      </div>
+      {open && (
+        <Card>
+          <CardHeader>
+            <CardTitle>Catálogo de set-ups</CardTitle>
+            <CardDescription>Podés modificar los roles después de cargar un determinado set-up.</CardDescription>
+          </CardHeader>
+          <CardContent className="flex flex-col gap-3">
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={matchingOnly} onChange={(e) => setMatchingOnly(e.target.checked)} />
+                Mostrar solo set-ups para {count} jugadores
+              </label>
+              <label className="flex items-center gap-2 text-sm">
+                <input type="checkbox" checked={allowAnyCount} onChange={(e) => setAllowAnyCount(e.target.checked)} />
+                Permitir cargar set-ups con cualquier cantidad de jugadores
+              </label>
+            </div>
+            <div className="flex items-center gap-3 overflow-x-auto pb-2">
+              {filterFields.map(([key, label, team]) => {
+                const values = [...new Set(SETUPS.flatMap((setup) => filterValues(setup, key)))];
+                const display = (value) => key === "autor" ? value : `${ROLES[value].icon} ${ROLES[value].name}`;
+                values.sort((a, b) => display(a).localeCompare(display(b), "es"));
+                return (
+                  <label key={key} className="flex shrink-0 items-center gap-2 whitespace-nowrap text-sm font-semibold">
+                    {label}
+                    <select className={`border border-ink bg-paper-raised p-2 font-normal text-ink ${team ? "w-56 shrink-0" : "min-w-0"}`} style={team ? { backgroundColor: TEAM_COLORS[team], color: "#171717" } : undefined} value={filters[key]} onChange={(e) => setFilters({ ...filters, [key]: e.target.value })}>
+                      <option value="">Todos</option>
+                      {values.map((value) => <option key={value} value={value}>{display(value)}</option>)}
+                    </select>
+                  </label>
+                );
+              })}
+              <Button size="sm" variant="secondary" className="shrink-0" disabled={!hasModifiedFilters} onClick={clearFilters}>Limpiar filtros</Button>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full border-collapse text-left text-sm [&_th]:px-[6px] [&_td]:px-[6px]">
+                <thead><tr>{["Cantidad de jugadores", "Civiles", "Forasteros", "Minions", "Demonio", "Autor", "Observaciones", ""].map((title) => <th key={title} className="border border-ink p-2 text-center">{title}</th>)}</tr></thead>
+                <tbody>{entries.map((setup) => (
+                  <tr key={setup.id}>
+                    <td className="border border-ink p-2 text-center">{setup.jugadores}</td>
+                    {[setup.civiles, setup.forasteros, setup.minions, [setup.demonio]].map((ids, i) => <td key={i} className={`border border-ink p-2 ${i > 0 ? "text-center" : ""}`}>{roleList(ids)}</td>)}
+                    <td className="border border-ink p-2 text-center">{setup.autor}</td>
+                    <td className="border border-ink p-2">{setup.observaciones}</td>
+                    <td className="border border-ink p-2"><Button size="sm" className="min-w-[110px]" disabled={!allowAnyCount && setup.jugadores !== count} onClick={() => {
+                      dispatch({ type: "LOAD_SETUP", roles: setupRoles(setup), drunkAs: setup.borrachoComo });
+                      setOpen(false);
+                    }}>Cargar</Button></td>
+                  </tr>
+                ))}</tbody>
+              </table>
+              {!entries.length && <p className="mt-4 py-2 text-sm font-bold">{Object.values(filters).some(Boolean) ? "No hay set-ups que coincidan con los filtros." : "No hay set-ups para esa cantidad de jugadores."}</p>}
+            </div>
+          </CardContent>
+        </Card>
+      )}
     </div>
   );
 }
@@ -420,6 +534,7 @@ function ExtrasStep({ canAssign }) {
 
       <Button
         size="lg"
+        className="mb-4"
         disabled={!canAssign}
         onClick={() => dispatch({ type: "SET", key: "setupStep", value: "assign" })}
       >

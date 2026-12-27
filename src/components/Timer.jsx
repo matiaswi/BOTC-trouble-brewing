@@ -3,6 +3,7 @@ import { Button, Card, CardContent, CardHeader, CardTitle, Input, Progress, cn }
 import { Pause, Play, RotateCcw, Timer as TimerIcon } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { playAlarm, unlockAudio } from "../lib/sound.js";
+import { winCheck } from "../state/logic.js";
 
 export const fmt = (ms) => {
   const s = Math.max(0, Math.floor(ms / 1000));
@@ -18,6 +19,10 @@ export function useTimerTicker() {
   const { state, dispatch } = useStore();
   const [now, setNow] = useState(Date.now());
   const t = state.timer;
+  const gameEnded = !!winCheck(state);
+  useEffect(() => {
+    if (gameEnded && t.endsAt) dispatch({ type: "TIMER_PAUSE" });
+  }, [gameEnded, t.endsAt, dispatch]);
   useEffect(() => {
     if (!t.endsAt) return;
     const id = setInterval(() => setNow(Date.now()), 250);
@@ -40,6 +45,7 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
   const [mins, setMins] = useState(String(t.minutes));
   const { remaining, running, finished } = ticker;
   const total = t.minutes * 60000;
+  const gameEnded = !!winCheck(state);
 
   useEffect(() => setMins(String(t.minutes)), [t.minutes]);
 
@@ -48,14 +54,14 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
         tone={finished && fullscreen ? "pink" : running ? "lime" : "paper"}
         className={fullscreen ? "w-full max-w-3xl" : ""}
       >
-      <CardHeader className="pb-2">
-        <CardTitle className={`flex items-center gap-2 ${fullscreen ? "justify-center text-2xl" : ""}`}>
+      <CardHeader className={fullscreen ? "pb-2" : "px-3 py-2"}>
+        <CardTitle className={`flex items-center justify-center gap-2 ${fullscreen ? "text-2xl" : ""}`}>
           <TimerIcon className="size-5" /> Timer del día
         </CardTitle>
       </CardHeader>
-      <CardContent className="flex flex-col gap-3">
+      <CardContent className={cn("flex flex-col", fullscreen ? "gap-3" : "gap-2 p-3")}>
         <div className={cn(
-          "border border-ink bg-paper-raised py-4 text-center font-mono font-black tabular-nums",
+          "border border-ink bg-paper-raised py-2.5 text-center font-mono font-black tabular-nums",
           fullscreen ? "text-8xl sm:text-9xl" : "text-5xl",
           finished && fullscreen && "timer-flash"
         )}>
@@ -67,12 +73,14 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
 
         <div className="flex w-full gap-2">
           {running ? (
-            <Button className="flex-[1.9] min-w-0" onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
+            <Button variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} className={cn("flex-[1.9] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_PAUSE" })}>
               <Pause /> Pausar
             </Button>
           ) : (
             <Button
-              className="flex-[1.9] min-w-0"
+              variant={gameEnded ? "secondary" : "primary"}
+              disabled={gameEnded}
+              className={cn("flex-[1.9] min-w-0", !fullscreen && "h-11")}
               onClick={() => {
                 unlockAudio();
                 if (finished) dispatch({ type: "TIMER_RESET" });
@@ -83,10 +91,10 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
               <Play /> {remaining < total && remaining > 0 ? "Seguir" : "Iniciar"}
             </Button>
           )}
-          <Button variant="secondary" className="flex-[1] min-w-0" onClick={() => dispatch({ type: "TIMER_RESET" })}>
+          <Button variant="secondary" className={cn("flex-[1] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_RESET" })}>
             <RotateCcw /> Reiniciar
           </Button>
-          <Button variant="secondary" className="flex-[0.6] min-w-0" onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
+          <Button variant="secondary" className={cn("flex-[0.6] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_ADD", ms: 30000 })}>
             +30 s
           </Button>
         </div>
