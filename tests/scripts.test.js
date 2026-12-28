@@ -6,10 +6,13 @@ import { nightSteps } from "../src/state/logic.js";
 
 test("los scripts separan al Buchón y al Mayordomo", () => {
   assert.equal(enabledScriptId(null), "trouble-brewing");
-  assert.equal(enabledScriptId("bad-moon-rising"), "trouble-brewing");
+  assert.equal(enabledScriptId("bad-moon-rising"), "bad-moon-rising");
   assert.ok(scriptRoles("trouble-brewing-base").includes("mayordomo"));
   assert.ok(!scriptRoles("trouble-brewing-base").includes("buchon"));
   assert.ok(!scriptRoles("trouble-brewing").includes("mayordomo"));
+  assert.ok(scriptRoles("bad-moon-rising").includes("pukka"));
+  assert.ok(!scriptRoles("bad-moon-rising").includes("diablillo"));
+  assert.ok(!scriptRoles("trouble-brewing").includes("pukka"));
   for (const setup of SETUPS.filter((s) => s.forasteros.includes("buchon"))) {
     assert.equal(setupMatchesScript(setup, "trouble-brewing-base"), false);
   }

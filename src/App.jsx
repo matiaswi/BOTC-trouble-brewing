@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { Alert, Badge, Button, Dialog, Tabs, cn } from "@streamuilib/react";
 import { Moon, RefreshCcw, Sun, Volume2, VolumeX } from "lucide-react";
 import { useStore, loadSettings, saveSettings } from "./state/store.jsx";
@@ -13,6 +13,8 @@ import TimerCard, { fmt, useTimerTicker } from "./components/Timer.jsx";
 import { ROLES, TEAM_COLORS } from "./data/roles.js";
 import { SCRIPTS, enabledScriptId } from "./data/scripts.js";
 import { useNightMusic } from "./hooks/useNightMusic.js";
+import GameOver from "./components/GameOver.jsx";
+import { syncVictoryHistory } from "./state/history.js";
 
 export default function App() {
   const { state } = useStore();
@@ -27,6 +29,13 @@ export default function App() {
   const music = useNightMusic(state.phase === "game" && state.isNight, state.phase !== "seats");
   const gameEnded = !!winCheck(state);
   const wasGameEnded = useRef(gameEnded);
+  const previousVictory = useRef({ gameId: state.gameId, won: gameEnded || !!state.result });
+  const [victorySaveFailed, setVictorySaveFailed] = useState(false);
+
+  useLayoutEffect(() => {
+    previousVictory.current = syncVictoryHistory(state, previousVictory.current);
+    setVictorySaveFailed(previousVictory.current.saveFailed);
+  }, [state]);
 
   useEffect(() => {
     if (wasGameEnded.current && !gameEnded && state.phase === "game") {
@@ -97,9 +106,11 @@ export default function App() {
                 settings={settings}
                 ticker={ticker}
                 music={music}
+                victorySaveFailed={victorySaveFailed}
                 onEnterTimerFullscreen={() => setTimerFullscreen(true)}
               />
             )}
+            {state.phase === "end" && <GameOver />}
           </main>
           <AlertsDialog />
         </>
@@ -138,7 +149,7 @@ function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
-        <Button size="sm" variant={winCheck(state) ? "pink" : "secondary"} onClick={() => setConfirm(true)}>
+        <Button size="sm" variant={state.phase === "end" ? "pink" : "secondary"} onClick={() => setConfirm(true)}>
           <RefreshCcw /> Nueva partida
         </Button>
       </div>
@@ -188,7 +199,7 @@ function Header({ settings, setSettings, ticker, music, confirm, setConfirm }) {
 
 // ---------------------------------------------------------------------------
 
-function Game({ settings, ticker, music, onEnterTimerFullscreen }) {
+function Game({ settings, ticker, music, victorySaveFailed, onEnterTimerFullscreen }) {
   const { state, dispatch } = useStore();
   const [picker, setPicker] = useState(null);
   const [openPlayer, setOpenPlayer] = useState(null);
@@ -250,9 +261,10 @@ function Game({ settings, ticker, music, onEnterTimerFullscreen }) {
         >
           <div className="flex flex-col items-center gap-3">
             <span>{winner.reason}</span>
-            <Button variant="pink" disabled={music.finished} onClick={music.finish}>
+            <Button variant="pink" disabled={music.finished} onClick={() => { music.finish(); dispatch({ type: "FINISH_GAME" }); }}>
               <span aria-hidden="true">🏁</span> Finalizar partida y ver métricas
             </Button>
+            {victorySaveFailed && <span className="text-sm font-semibold">⚠️ No se pudo guardar esta partida en el historial. Exportala desde métricas antes de iniciar otra.</span>}
           </div>
         </Alert>
       )}
