@@ -1,13 +1,8 @@
 
 
 Que no se permita avanzar en la fase de noche hasta que se haya seleccionado al o a los jugadores que deben seleccionarse.
-- EN el recuadro "Exportar" (dentro de la pantalla de estadisticas finales), eliminar "Moderador
-Lugar
-" (que no se pueda completar ni modificar). Es decir, que desaparezcan esos 2 campos.
-- Cambiar "Las partidas terminadas quedan guardadas en este dispositivo (las últimas 200)." por "Las partidas finalizadas quedan guardadas en este dispositivo (las últimas 200)."
-- Eliminá "Un ZIP con 6 tablas CSV unidas por partida_id: partidas, jugadores, fases, muertes, acciones nocturnas y eventos."
-- Quiero que al exportar, además de exportar todos los csv se exporte un .txt donde haga un resumen de cada .csv exportado, qué contiene, etc. A modo de resumen y para facilitar la manipulacion de datos.
-
+- ver como se lista el rebote del Alcalde
+- Para cruzar jugadores, usá partida_id + asiento; el nombre por sí solo no es una clave única.
 
 SIGUIENTES PASO:
 - Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.

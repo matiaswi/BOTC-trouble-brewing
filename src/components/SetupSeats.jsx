@@ -1,8 +1,9 @@
 import { useState } from "react";
-import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Input, Textarea, Alert } from "@streamuilib/react";
+import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Dialog, Input, Textarea, Alert } from "@streamuilib/react";
 import { Trash2, UserPlus, ArrowRight, RotateCw, ClipboardList } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { MAX_PLAYERS, MIN_PLAYERS } from "../data/roles.js";
+import { clearHistory, loadHistory } from "../state/history.js";
 import SeatCircle from "./SeatCircle.jsx";
 
 export default function SetupSeats({ settings, setSettings }) {
@@ -10,6 +11,9 @@ export default function SetupSeats({ settings, setSettings }) {
   const [name, setName] = useState("");
   const [bulk, setBulk] = useState("");
   const [showBulk, setShowBulk] = useState(false);
+  const [historyCount, setHistoryCount] = useState(() => loadHistory().length);
+  const [confirmClearHistory, setConfirmClearHistory] = useState(false);
+  const [historyDeleteFailed, setHistoryDeleteFailed] = useState(false);
   const count = state.players.length;
   const names = state.players.map((p) => p.name.trim().toLowerCase()).filter(Boolean);
   const hasDuplicateNames = new Set(names).size !== names.length;
@@ -25,6 +29,15 @@ export default function SetupSeats({ settings, setSettings }) {
     dispatch({ type: "ADD_PLAYERS", names });
     setBulk("");
     setShowBulk(false);
+  };
+  const deleteHistory = () => {
+    if (clearHistory() === null) {
+      setHistoryDeleteFailed(true);
+      return;
+    }
+    setHistoryCount(loadHistory().length);
+    setHistoryDeleteFailed(false);
+    setConfirmClearHistory(false);
   };
 
   return (
@@ -148,7 +161,39 @@ export default function SetupSeats({ settings, setSettings }) {
               </Alert>
             )}
           </div>
+          <Button
+            size="sm"
+            variant="pink"
+            className="w-full"
+            disabled={historyCount === 0}
+            onClick={() => {
+              setHistoryDeleteFailed(false);
+              setConfirmClearHistory(true);
+            }}
+          >
+            Borrar historial
+          </Button>
       </div>
+      <Dialog
+        open={confirmClearHistory}
+        onOpenChange={(open) => {
+          setConfirmClearHistory(open);
+          if (!open) setHistoryDeleteFailed(false);
+        }}
+        title="¿Borrar todo el historial?"
+        footer={
+          <div className="flex w-full justify-center gap-2">
+            <Button variant="secondary" onClick={() => setConfirmClearHistory(false)}>Cancelar</Button>
+            <Button variant="pink" onClick={deleteHistory}>Sí, borrar todo el historial</Button>
+          </div>
+        }
+      >
+        <p className="text-sm">
+          {historyCount === 1 ? "Se eliminará la partida guardada" : `Se eliminarán las ${historyCount} partidas guardadas`} en este dispositivo.
+          Esta acción no se puede deshacer.
+        </p>
+        {historyDeleteFailed && <p className="mt-2 text-sm font-semibold">No se pudo borrar el historial en este navegador.</p>}
+      </Dialog>
     </div>
   );
 }

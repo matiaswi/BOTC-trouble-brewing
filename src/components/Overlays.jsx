@@ -42,7 +42,7 @@ export function AlertsDialog() {
   return (
     <Dialog
       open
-      title="Alertas"
+      title="Recordatorio"
       dismissible={!state.alerts[0]?.cancelAction}
       onOpenChange={(open) => {
         if (open) return;
@@ -58,7 +58,7 @@ export function AlertsDialog() {
             tone={item.tone}
             icon={null}
             title={item.title}
-            style={item.surfaceTone === "blue" ? { backgroundColor: "var(--blue-soft)" } : undefined}
+            style={{ backgroundColor: "var(--blue-soft)" }}
             action={item.actions?.length ? item.actions.map((act, i) => (
               <Button
                 key={i}
@@ -70,9 +70,18 @@ export function AlertsDialog() {
               >
                 {act.label}
               </Button>
-            )) : <Button onClick={() => dispatch({ type: "DISMISS_ALERT", id: item.id })}>Entendido</Button>}
+            )) : (
+              <Button
+                className="relative mx-auto mt-2"
+                aria-label="OK"
+                onClick={() => dispatch({ type: "DISMISS_ALERT", id: item.id })}
+              >
+                <span aria-hidden="true" className="invisible">Entendido</span>
+                <span aria-hidden="true" className="absolute inset-0 flex items-center justify-center">OK</span>
+              </Button>
+            )}
           >
-            {item.text}
+            <span className="whitespace-pre-line">{item.text}</span>
           </Alert>
         ))}
       </div>

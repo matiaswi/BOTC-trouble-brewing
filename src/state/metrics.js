@@ -587,26 +587,50 @@ const numbered = (list) => list.map((item, i) => ({ ...item, index: i + 1 }));
 
 /** Tablas del ZIP, en el orden en que conviene leerlas. */
 const TABLES = [
-  { file: "partidas.csv", columns: GAME_COLUMNS, rows: (g) => [g] },
-  { file: "jugadores.csv", columns: PLAYER_COLUMNS, rows: (g) => g.players },
-  { file: "fases.csv", columns: PHASE_COLUMNS, rows: (g, x) => x.phases },
-  { file: "muertes.csv", columns: DEATH_COLUMNS, rows: (g, x) => numbered(x.deaths) },
-  { file: "acciones_nocturnas.csv", columns: ACTION_COLUMNS, rows: (g) => g.nightActions ?? [] },
-  { file: "eventos.csv", columns: EVENT_COLUMNS, rows: (g) => numbered(g.events ?? []) },
+  { file: "partidas.csv", columns: GAME_COLUMNS, rows: (g) => [g], description: "Una fila por partida: script, moderador, lugar, tiempos, resultado, cantidades, Demonio y bluffs." },
+  { file: "jugadores.csv", columns: PLAYER_COLUMNS, rows: (g) => g.players, description: "Una fila por jugador y partida: asiento, roles y equipos inicial/final, victoria, vida, ejecución y contadores personales." },
+  { file: "fases.csv", columns: PHASE_COLUMNS, rows: (g, x) => x.phases, description: "Una fila por noche o día: inicio, fin, duración, vivos al comienzo, muertes, ejecuciones, acciones y eventos." },
+  { file: "muertes.csv", columns: DEATH_COLUMNS, rows: (g, x) => numbered(x.deaths), description: "Una fila por muerte: jugador, fase, hora, rol, equipo, causa, muerte falsa y posible resurrección. Un jugador puede figurar más de una vez." },
+  { file: "acciones_nocturnas.csv", columns: ACTION_COLUMNS, rows: (g) => g.nightActions ?? [], description: "Una fila por elección u objetivo nocturno: actor, sobriedad, objetivo, resultado y detalle. Puede incluir acciones sin efecto o sin objetivo." },
+  { file: "eventos.csv", columns: EVENT_COLUMNS, rows: (g) => numbered(g.events ?? []), description: "Una fila por mensaje del historial, en orden cronológico: fase, hora, tipo y texto." },
 ];
 
-/** Archivos CSV (con BOM, para que Excel lea bien los acentos) de una o varias partidas. */
+/** Seis CSV y una guía de texto para una o varias partidas. */
 export function exportFiles(records) {
   const derived = records.map((g) => ({ g, x: { deaths: deathsOf(g), phases: phaseStats(g), counts: nightCounts(g) } }));
-  return TABLES.map((t) => {
+  const csvFiles = TABLES.map((t) => {
     const header = t.columns.map(([name]) => name);
     const rows = derived.flatMap(({ g, x }) => t.rows(g, x).map((row) => t.columns.map(([, get]) => get(g, row, x))));
-    return { name: t.file, data: CSV_BOM + toCsv(header, rows) };
+    return { name: t.file, data: CSV_BOM + toCsv(header, rows), rowCount: rows.length, columns: header, description: t.description };
   });
+  const guide = [
+    "GUÍA DE LOS DATOS EXPORTADOS",
+    "",
+    `Partidas incluidas: ${records.length}. Archivos CSV: ${csvFiles.length}.`,
+    "Los CSV están en UTF-8 con BOM, separados por comas y con encabezados en la primera fila.",
+    "",
+    "CÓMO RELACIONAR LOS ARCHIVOS",
+    "partida_id identifica una partida y permite cruzar las seis tablas.",
+    "Para cruzar jugadores, usá partida_id + asiento; el nombre por sí solo no es una clave única.",
+    "Para identificar una fase, usá partida_id + tipo_fase + numero_fase.",
+    "Un campo vacío puede indicar que no aplica o que no se registró. Los indicadores booleanos usan 1 = sí y 0 = no.",
+    "En partidas.csv las horas de inicio y fin se muestran hasta el minuto y las duraciones se redondean a minutos.",
+    "En fases.csv, duracion_seg está en segundos; hora y seg_desde_inicio de otras tablas también permiten ordenar hechos.",
+    "",
+    "CONTENIDO DE CADA CSV",
+    ...csvFiles.flatMap((file) => [
+      "",
+      `${file.name} — ${file.rowCount} ${file.rowCount === 1 ? "fila de datos" : "filas de datos"}`,
+      file.description,
+      `Columnas: ${file.columns.join(", ")}`,
+    ]),
+    "",
+  ].join("\r\n");
+  return [...csvFiles.map(({ name, data }) => ({ name, data })), { name: "LEEME.txt", data: guide }];
 }
 
-/** Nombre del ZIP: botc-tb-2026-12-22-2135.zip */
-export function exportFileName(record) {
-  const stamp = isoLocal(record.endedAt ?? Date.now()).replace(" ", "-").replace(":", "");
-  return `botc-${record.script}-${stamp}.zip`;
+/** Nombre del ZIP según la hora local del clic: botc-partida-única-2026-12-22--21_35_08.zip */
+export function exportFileName(kind, at = Date.now()) {
+  const stamp = isoLocalSec(at).replace(" ", "--").replaceAll(":", "_");
+  return `botc-${kind}-${stamp}.zip`;
 }

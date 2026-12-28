@@ -55,6 +55,7 @@ export function initialState(timerMinutes = 5) {
     startedAt: null,
     endedAt: null,
     result: null,
+    historyExcluded: false,
     moderator: "",
     location: "",
     moderatorOption: "",
@@ -323,7 +324,7 @@ function kill(s, id, cause = "manual") {
     const sw = s.players.find((x) => x.alive && x.role === "mujer");
     if (sw && aliveBefore >= 5) {
       if (sw.poisoned) {
-        alert(s, "warning", "Mujer Escarlata envenenada", `${sw.name} está envenenada: NO se convierte en Demonio.`);
+        alert(s, "warning", "¡La Mujer Escarlata está envenenada!", `La Mujer Escarlata (${sw.name}) está envenenada: NO se convierte en el nuevo Demonio.`);
       } else {
         sw.formerRole = "mujer";
         changePlayerRole(s, sw, "diablillo", "mujer");
@@ -333,8 +334,8 @@ function kill(s, id, cause = "manual") {
           s,
           "info",
           "La Mujer Escarlata es el nuevo Demonio",
-          `${sw.name} (Mujer Escarlata) se convierte en Diablillo y la partida continúa. ` +
-          (s.isNight ? "Se le avisará del cambio de rol en la fase Cambio de Rol." : "Se le avisará del cambio de rol la próxima noche."),
+          `${sw.name} (Mujer Escarlata) se convierte en Diablillo y la partida continúa.` +
+          (s.isNight ? " Se le avisará del cambio de rol en la fase Cambio de Rol." : "\nSe le avisará del cambio de rol la próxima noche."),
         );
       }
     }
@@ -342,7 +343,7 @@ function kill(s, id, cause = "manual") {
 
   if (p.role === "santo" && (cause === "ejecucion" || cause === "virgen")) {
     if (isImpaired(p)) {
-      alert(s, "warning", "Santo ejecutado… pero envenenado", `${p.name} estaba envenenado: no ocurre nada.`);
+      alert(s, "warning", "El Santo es ejecutado… ¡pero está envenenado!", `El Santo (${p.name}) está envenenado: al ser ejecutado muere, y la partida continúa.`);
     } else {
       s.winner = { team: "mal", reason: `El Santo (${p.name}) fue ejecutado.` };
     }
@@ -463,6 +464,10 @@ function reduceState(state, action) {
       if (!["moderator", "location"].includes(action.field)) return state;
       s[`${action.field}Option`] = action.option;
       s[action.field] = action.option === "Otro" ? "" : action.option;
+      return s;
+    case "EXCLUDE_FROM_HISTORY":
+      if (s.phase !== "end") return state;
+      s.historyExcluded = true;
       return s;
 
     case "BAG_TOGGLE": {
@@ -692,10 +697,10 @@ function reduceState(state, action) {
       const executedToday = s.lastExecution?.day === s.day;
       if (!s.winner && alive.length === 3 && mayor && !executedToday) {
         if (isImpaired(mayor)) {
-          alert(s, "warning", "Alcalde envenenado", "Quedan 3 vivos sin ejecución, pero el Alcalde está envenenado/borracho: no gana.");
+          alert(s, "warning", `¡El Alcalde (${mayor.name}) está envenenado!`, `Quedan 3 jugadores vivos y hoy no hubo ejecución, pero el Alcalde (${mayor.name}) está envenenado/borracho: entonces la partida continúa.`);
         } else {
           s.winner = { team: "bien", reason: `Quedaron 3 jugadores vivos al final del día sin ocurrir ninguna ejecución, siendo el Alcalde (${mayor.name}) uno de ellos.` };
-          alert(s, "success", "¡Ganó el Bien! (Alcalde)", s.winner.reason);
+          alert(s, "success", "¡Ganó el equipo del Bien!", s.winner.reason);
           return s;
         }
       }
@@ -944,12 +949,6 @@ function reduceState(state, action) {
       s.phase = "end";
       log(s, `🏁 Fin de la partida: ganó el equipo del ${s.result.team === "bien" ? "Bien" : "Mal"}. ${s.result.reason}`);
       return s;
-    case "REOPEN_GAME":
-      s.phase = "game";
-      s.log = s.log.filter((entry) => entry.at !== "Fin");
-      s.result = null;
-      s.endedAt = winCheck(s) ? Date.now() : null;
-      return s;
     default:
       console.warn("Acción desconocida", action);
       return state;
@@ -958,7 +957,7 @@ function reduceState(state, action) {
 
 export function reducer(state, action) {
   const next = reduceState(state, action);
-  if (["HYDRATE", "FINISH_GAME", "REOPEN_GAME"].includes(action.type) || next === state) return next;
+  if (["HYDRATE", "FINISH_GAME"].includes(action.type) || next === state) return next;
   const winner = winCheck(next);
   if (winner && !winCheck(state)) {
     next.endedAt = Date.now();

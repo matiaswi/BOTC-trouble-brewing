@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Input } from "@streamuilib/react";
-import { Download, Gavel, Undo2 } from "lucide-react";
+import { Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
+import { Download, Gavel } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { roleName } from "../state/logic.js";
 const causeLabel = (cause) => ({ ejecucion: "ejecutado", demonio: "asesinado por el Demonio", cazador: "abatido por el Cazador", virgen: "ejecutado por la habilidad de la Virgen", starpass: "se mató a sí mismo (Diablillo)", manual: "marcado manualmente como muerto" })[cause] ?? cause ?? "";
@@ -12,7 +12,6 @@ import {
   exportFiles,
   formatDuration,
   gameRecord,
-  isoLocal,
   phaseName,
   phaseOrder,
   phaseStats,
@@ -30,33 +29,47 @@ const sideTeam = (good) => (good ? "civil" : "demonio");
 const sideLabel = (good) => (good ? "Bien" : "Mal");
 
 /** Pantalla del final: resultado, métricas, exportación a CSV y nueva partida. */
-export default function GameOver({ onReopen }) {
+export default function GameOver() {
   const { state, dispatch } = useStore();
   const record = useMemo(() => gameRecord(state), [state]);
   const [history, setHistory] = useState(loadHistory);
   const [confirmClear, setConfirmClear] = useState(false);
+  const [deleteFailed, setDeleteFailed] = useState(false);
   // Partidas viejas que se borraron del historial por falta de espacio (null: esta no se pudo guardar).
   const [trimmed, setTrimmed] = useState(0);
 
-  // Al terminar, la partida se guarda en el historial (una vez por cierre, aunque el estado siga cambiando),
-  // y otra vez si se corrige quién moderó o dónde se jugó.
+  // Al entrar en estadísticas se actualiza el registro, incluidos el evento de finalización y los datos de la partida.
   const saved = useRef(null);
   useEffect(() => {
+    if (state.historyExcluded) return;
     const key = JSON.stringify([record.id, record.endedAt, record.moderator, record.location]);
     if (saved.current === key) return;
     saved.current = key;
     setTrimmed(saveGame(record));
     setHistory(loadHistory());
-  }, [record]);
+  }, [record, state.historyExcluded]);
 
-  const exportGame = () => downloadBlob(exportFileName(record), makeZip(exportFiles([record])));
-  const exportHistory = () => downloadBlob(`botc-historial-${isoLocal(Date.now()).slice(0, 10)}.zip`, makeZip(exportFiles(history)));
-  const reopen = () => {
-    removeGame(record.id);
-    onReopen();
-    dispatch({ type: "REOPEN_GAME" });
+  const exportGame = () => {
+    const at = Date.now();
+    downloadBlob(exportFileName("partida-única", at), makeZip(exportFiles([record]), new Date(at)));
   };
-
+  const exportHistory = () => {
+    const at = Date.now();
+    downloadBlob(exportFileName("historial", at), makeZip(exportFiles(history), new Date(at)));
+  };
+  const deleteHistory = (all) => {
+    const result = all ? clearHistory() : removeGame(record.id);
+    if (result === null) {
+      setDeleteFailed(true);
+      return;
+    }
+    dispatch({ type: "EXCLUDE_FROM_HISTORY" });
+    setHistory(loadHistory());
+    setConfirmClear(false);
+    setDeleteFailed(false);
+    setTrimmed(0);
+  };
+  const currentSaved = history.some((game) => game.id === record.id);
   return (
     <div className="grid gap-6 pb-8 lg:grid-cols-[minmax(0,1fr)_420px]">
       <div className="flex min-w-0 flex-col gap-4">
@@ -74,19 +87,15 @@ export default function GameOver({ onReopen }) {
         <Card>
           <CardHeader className="pb-2">
             <CardTitle as="h2">Exportar</CardTitle>
-            <CardDescription>
-              Un ZIP con 6 tablas CSV unidas por <code>partida_id</code>: partidas, jugadores, fases, muertes, acciones nocturnas y eventos.
-            </CardDescription>
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
-            <label className="flex flex-col gap-1 text-sm font-semibold">Moderador<Input value={state.moderator ?? ""} onChange={(e) => dispatch({ type: "SET", key: "moderator", value: e.target.value })} /></label><label className="flex flex-col gap-1 text-sm font-semibold">Lugar<Input value={state.location ?? ""} onChange={(e) => dispatch({ type: "SET", key: "location", value: e.target.value })} /></label>
-            <Button size="lg" onClick={exportGame}>
-              <Download /> Exportar esta partida
-            </Button>
-            <Button variant="secondary" disabled={!history.length} onClick={exportHistory}>
+            <Button size="lg" variant="primary" className="h-14" disabled={!history.length} onClick={exportHistory}>
               <Download /> Exportar historial ({history.length} {history.length === 1 ? "partida" : "partidas"})
             </Button>
-            <p className="text-xs text-ink-muted">Las partidas terminadas quedan guardadas en este dispositivo (las últimas 200).</p>
+            <Button size="lg" variant="secondary" className="h-10" onClick={exportGame}>
+              <Download /> Exportar esta partida
+            </Button>
+            <p className="text-xs text-ink-muted">Las partidas finalizadas quedan guardadas en este dispositivo (las últimas 200).</p>
             {trimmed === null ? (
               <p className="text-xs font-semibold">⚠️ No hay espacio en el navegador: esta partida no quedó en el historial. Exportala ahora.</p>
             ) : (
@@ -97,24 +106,16 @@ export default function GameOver({ onReopen }) {
                 </p>
               )
             )}
+            {deleteFailed && <p className="text-xs font-semibold">⚠️ No se pudo borrar el historial en este navegador.</p>}
             {history.length > 0 &&
               (confirmClear ? (
-                <div className="flex flex-wrap items-center gap-2">
-                  <span className="text-xs font-semibold">¿Borrar las {history.length} partidas guardadas?</span>
-                  <Button
-                    size="sm"
-                    variant="pink"
-                    onClick={() => {
-                      clearHistory();
-                      setHistory([]);
-                      setConfirmClear(false);
-                    }}
-                  >
-                    Sí, borrar
-                  </Button>
-                  <Button size="sm" variant="secondary" onClick={() => setConfirmClear(false)}>
+                <div className="flex flex-wrap items-center justify-between gap-1">
+                  <span className="mb-1 w-full text-xs font-semibold">¿Qué querés borrar?</span>
+                  <Button size="sm" variant="secondary" className="min-w-[100px]" onClick={() => setConfirmClear(false)}>
                     Cancelar
                   </Button>
+                  <Button size="sm" variant="pink" onClick={() => deleteHistory(true)}>Todo el historial</Button>
+                  {currentSaved && <Button size="sm" variant="secondary" onClick={() => deleteHistory(false)}>Solo esta partida</Button>}
                 </div>
               ) : (
                 <button type="button" className="cursor-pointer self-start text-xs underline" onClick={() => setConfirmClear(true)}>
@@ -124,11 +125,6 @@ export default function GameOver({ onReopen }) {
           </CardContent>
         </Card>
 
-        <div className="flex flex-col gap-1">
-          <Button variant="secondary" onClick={reopen}>
-            <Undo2 /> Volver a la partida
-          </Button>
-        </div>
       </aside>
     </div>
   );
@@ -157,10 +153,10 @@ function ResultBanner({ record }) {
 
 function StatTile({ label, value, detail }) {
   return (
-    <div className="flex flex-col border border-ink bg-paper-raised px-3 py-2 shadow-brutal-sm">
+    <div className="flex flex-col border border-ink bg-paper-raised px-3 py-2 shadow-brutal-sm first:px-2">
       <span className="text-sm text-ink-muted">{label}</span>
-      <span className="text-3xl leading-tight font-black">{value}</span>
-      {detail && <span className="text-xs text-ink-muted">{detail}</span>}
+      <span className="text-3xl leading-tight font-black whitespace-nowrap">{value}</span>
+      {detail && <span className="text-[13px] text-ink-muted">{detail}</span>}
     </div>
   );
 }
@@ -168,6 +164,7 @@ function StatTile({ label, value, detail }) {
 function formatHoursMinutes(ms) {
   if (ms == null) return "—";
   const totalMinutes = Math.max(0, Math.floor(ms / 60000));
+  if (totalMinutes < 60) return `${totalMinutes} ${totalMinutes === 1 ? "minuto" : "minutos"}`;
   return `${Math.floor(totalMinutes / 60)} h ${totalMinutes % 60} min`;
 }
 
@@ -175,14 +172,15 @@ function KpiRow({ record }) {
   const alive = record.players.filter((p) => p.alive).length;
   const died = record.executions.filter((e) => e.effect === "kill").length;
   const demonAttacks = demonAttackCounts(record);
+  const deathsLabel = (count) => `(${count} ${count === 1 ? "muerte" : "muertes"})`;
   return (
-    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-6">
+    <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 xl:grid-cols-[minmax(10.5rem,1.35fr)_repeat(5,minmax(0,1fr))]">
       <StatTile label="Duración" value={formatHoursMinutes(record.durationMs)} />
       <StatTile label="Días" value={record.days} />
       <StatTile label="Noches" value={record.nights} />
       <StatTile label="Jugadores Vivos" value={`${alive}/${record.players.length}`} />
-      <StatTile label="Ejecuciones" value={record.executions.length} detail={record.executions.length ? `${died} con muerte` : null} />
-      <StatTile label="Ataques del Demonio" value={demonAttacks.total} detail={demonAttacks.total ? `${demonAttacks.withDeath} con muerte` : null} />
+      <StatTile label="Ejecuciones" value={record.executions.length} detail={deathsLabel(died)} />
+      <StatTile label="Ataques del Demonio" value={demonAttacks.total} detail={deathsLabel(demonAttacks.withDeath)} />
     </div>
   );
 }

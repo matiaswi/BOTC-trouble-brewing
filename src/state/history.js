@@ -1,5 +1,7 @@
 // Historial de partidas terminadas (en este dispositivo), para exportarlas juntas.
 // Se guarda aparte de la partida en curso: "Nueva partida" no lo borra.
+import { winCheck } from "./logic.js";
+import { gameRecord } from "./metrics.js";
 
 const HISTORY_KEY = "botc-moderador:history:v1";
 const MAX_GAMES = 200;
@@ -49,3 +51,15 @@ export const saveGame = (record) => (record?.id ? saveHistory([...loadHistory().
 export const removeGame = (id) => saveHistory(loadHistory().filter((g) => g.id !== id));
 
 export const clearHistory = () => saveHistory([]);
+
+/** Guarda una victoria apenas aparece y la quita si se deshace dentro de la misma partida. */
+export function syncVictoryHistory(state, previous = null) {
+  const victory = state.phase === "game" ? winCheck(state) : state.phase === "end" ? state.result : null;
+  if (state.phase === "game" && victory && state.gameId) {
+    const saved = saveGame(gameRecord({ ...state, result: victory }));
+    return { gameId: state.gameId, won: true, saveFailed: saved === null };
+  } else if (!victory && previous?.won && previous.gameId === state.gameId) {
+    removeGame(state.gameId);
+  }
+  return { gameId: state.gameId, won: !!victory, saveFailed: false };
+}
