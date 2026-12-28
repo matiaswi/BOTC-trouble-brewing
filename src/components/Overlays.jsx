@@ -1,9 +1,9 @@
 import { useEffect, useRef } from "react";
 import { Alert, Badge, Button, Dialog, Input, Switch, Textarea } from "@streamuilib/react";
 import { useStore } from "../state/store.jsx";
-import { ROLES, rolesOfTeam, TEAM_COLORS } from "../data/roles.js";
-import { scriptRoles } from "../data/scripts.js";
-import { alignmentOf, byId, inPlay, isEvil, isGood } from "../state/logic.js";
+import { ROLES, TEAM_COLORS } from "../data/roles.js";
+import { scriptRoles, scriptRolesOfTeam } from "../data/scripts.js";
+import { alignmentOf, byId, inPlay, isDrunk, isEvil, isGood } from "../state/logic.js";
 import { RoleSelect, TeamBadge } from "./ui.jsx";
 
 /** Pantalla completa con letra grande para mostrarle info a un jugador de noche. */
@@ -97,7 +97,7 @@ export function PlayerDialog({ playerId, onClose }) {
   if (!p) return null;
   const seat = state.players.indexOf(p) + 1;
   const role = p.role ? ROLES[p.role] : null;
-  const civils = rolesOfTeam("civil");
+  const civils = scriptRolesOfTeam(state.scriptId, "civil");
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()} title={`${seat}. ${p.name}`} description={role ? <span className={p.role === "mayordomo" ? "whitespace-pre-line" : undefined}>{role.ability}</span> : "Sin rol asignado"} className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
@@ -111,6 +111,8 @@ export function PlayerDialog({ playerId, onClose }) {
           )}
           {p.formerRole && <Badge tone="paper">antes: {ROLES[p.formerRole].name}</Badge>}
           {!p.alive && <Badge tone="paper">💀 MUERTO</Badge>}
+          {state.scriptId === "bad-moon-rising" && p.fakeDead && <Badge tone="paper">🧟 Zombuul: primera muerte</Badge>}
+          {state.scriptId === "bad-moon-rising" && isDrunk(p, state) && <Badge tone="violet">🍺 BORRACHO</Badge>}
         </div>
 
         <label className="flex flex-col gap-1 text-sm font-semibold">
@@ -127,6 +129,12 @@ export function PlayerDialog({ playerId, onClose }) {
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Cree que es
               <RoleSelect label="Cree que es" roles={civils} value={p.drunkAs} onChange={(v) => dispatch({ type: "SET_DRUNK_AS", id: p.id, roleId: v })} />
+            </label>
+          )}
+          {p.role === "lunatic" && (
+            <label className="flex flex-col gap-1 text-sm font-semibold">
+              Cree que es
+              <RoleSelect label="Demonio que cree ser" roles={scriptRolesOfTeam(state.scriptId, "demonio")} value={p.drunkAs} onChange={(v) => dispatch({ type: "SET_DRUNK_AS", id: p.id, roleId: v })} />
             </label>
           )}
         </div>
@@ -174,6 +182,13 @@ export function PlayerDialog({ playerId, onClose }) {
             checked={p.poisoned}
             onChange={() => dispatch({ type: "TOGGLE_POISON", id: p.id })}
           />
+          {state.scriptId === "bad-moon-rising" && <>
+            <Toggle id="sw-drunk" label="🍺 Borracho por efecto" checked={(p.drunk ?? []).some((effect) => effect.source === "manual")}
+              onChange={() => dispatch({ type: "TOGGLE_DRUNK", id: p.id })} />
+            {["fool", "courtier", "professor", "assassin", "zombuul"].includes(p.role) &&
+              <Toggle id="sw-spent" label="⛔ Habilidad usada" checked={!!p.spent}
+                onChange={() => dispatch({ type: "SPEND", id: p.id, value: !p.spent })} />}
+          </>}
 
           {isGood(p) && inPlay(state, "adivina") && (
             <Toggle

@@ -12,6 +12,7 @@ import {
   empathResults,
   fortuneResult,
   isGood,
+  isAliveReally,
   isImpaired,
   lifeChanges,
   minionBluffsFor,
@@ -25,6 +26,8 @@ import {
   winCheck,
 } from "../state/logic.js";
 import { PlayerSelect, RoleAbility, RoleChip, RoleSelect } from "./ui.jsx";
+import { BmrDuskNotes, BmrStepBody, GOON_TRIGGER_STEPS, LunaticDemonInfo, bmrMarks, bmrSlots } from "./BMRNight.jsx";
+import { statusMarks } from "../state/BMR.js";
 
 const SLOTS = {
   envenenador: ["target"],
@@ -64,6 +67,7 @@ export function useNight() {
 
 /** Marcas para la ronda durante la noche. */
 export function nightDecorations(state, step, data) {
+  const bmr = state.scriptId === "bad-moon-rising";
   const highlight =
     step?.id === "diablillo"
       ? state.players.filter((p) => p.role === "diablillo" && p.alive).map((p) => p.id)
@@ -77,14 +81,17 @@ export function nightDecorations(state, step, data) {
   const selected = {};
   const marks = {};
   const add = (id, mark) => id && (marks[id] ??= []).push(mark);
+  if (bmr) bmrMarks(state, state.night, add);
+  if (bmr) for (const player of state.players) for (const mark of statusMarks(state, player)) add(player.id, mark);
   add(state.mayordomoTargetId, ["🛎️", "Amo elegido por el Mayordomo"]);
   const monkIds = nightSteps(state, state.night).find((s) => s.id === "monje")?.holders ?? [];
   const stepActor = (step?.holders ?? []).map((id) => byId(state, id)).find((p) => p?.alive) ??
     (step?.id === "criador" ? (step.holders ?? []).map((id) => byId(state, id)).find((p) => p?.death?.n === state.night) : null);
   const actorPoisoned = !!stepActor?.poisoned && step?.id !== "mayordomo";
 
-  if (step && SLOTS[step.id] && !actorPoisoned) {
-    for (const k of SLOTS[step.id]) {
+  const stepSlots = bmr && step ? bmrSlots(state, step, data[step.id] ?? {}, state.night) : SLOTS[step?.id];
+  if (step && stepSlots && !actorPoisoned) {
+    for (const k of stepSlots) {
       const id = data[step.id]?.[k];
       if (id && !(step.id === "monje" && monkIds.includes(id))) selected[id] = selected[id] ? `${selected[id]}${SLOT_LABEL[k]}` : SLOT_LABEL[k];
     }
@@ -99,7 +106,7 @@ export function nightDecorations(state, step, data) {
   if (!demon?.poisoned) add(data.diablillo?.redirect ?? data.diablillo?.target, ["😈", "Atacado por el Diablillo esta noche"]);
 
   const libraryZero = step?.id === "bibliotecario" && healthyLibraryZero(state, data.bibliotecario, stepActor);
-  const slots = step?.active && state.isNight && !libraryZero ? SLOTS[step.id] : null;
+  const slots = step?.active && state.isNight && !libraryZero ? stepSlots : null;
   const from = step?.id === "criador"
     ? highlight.find((id) => byId(state, id)?.death?.n === state.night) ?? highlight[0]
     : highlight.find((id) => byId(state, id)?.alive) ?? highlight[0];
@@ -139,11 +146,14 @@ export default function NightAssistant({ setPicker, onShow }) {
   const d = data[step?.id] ?? {};
   const libraryReceiver = step?.id === "bibliotecario" ? (step.holders ?? []).map((id) => byId(state, id)).find((p) => p?.alive) : null;
   const libraryZero = !!libraryReceiver && healthyLibraryZero(state, d, libraryReceiver);
+  const bmr = state.scriptId === "bad-moon-rising";
   const patch = (p) => dispatch({ type: "NIGHT_DATA", stepId: step.id, patch: p });
+  const stepKeys = bmr && step ? bmrSlots(state, step, d, n) : SLOTS[step?.id];
+  const stepKeysSignature = stepKeys?.join(",") ?? "";
 
   // Slot activo para elegir jugadores tocando la ronda
   useEffect(() => {
-    const keys = SLOTS[step?.id];
+    const keys = stepKeys;
     if (!keys || !step.active || libraryZero) return setSlot(null);
     const invalid = step.id === "adivina" ? keys.filter((k) => step.holders?.includes(d[k])) : [];
     if (invalid.length) {
@@ -152,19 +162,44 @@ export default function NightAssistant({ setPicker, onShow }) {
     const empty = keys.find((k) => !d[k] || invalid.includes(k));
     setSlot(empty ?? keys[0]);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [step?.id, step?.active, libraryZero]);
+  }, [step?.id, step?.active, libraryZero, stepKeysSignature]);
 
   const choose = (key, id) => {
     if (libraryZero) return;
     if (["monje", "adivina", "mayordomo"].includes(step.id) && step.holders?.includes(id)) return;
+    if (bmr && d[`res_${key}`]) return;
+    if (bmr) {
+      const target = byId(state, id);
+      const actorId = step.holders?.[0];
+      const previous = state.nights[n - 1]?.data?.[step.id]?.target;
+      if (!target || (["sailor", "devilsadvocate"].includes(step.id) && !target.alive) ||
+        (step.id === "devilsadvocate" && id === previous) ||
+        (step.id === "exorcist" && id === previous) ||
+        (step.id === "professor" && isAliveReally(target)) ||
+        (step.id === "chambermaid" && (!target.alive || id === actorId)) ||
+        (step.id === "_lunatic_info" && id === actorId) ||
+        (step.id === "_revived_first_night" && state.nights[n]?.revivedRoles?.some((entry) =>
+          entry.roleId === "lunatic" && entry.playerId === id)) ||
+        (["innkeeper", "chambermaid", "shabaloth"].includes(step.id) && (key === "p1" ? d.p2 === id : d.p1 === id))) return;
+    }
     if (step.id === "envenenador") dispatch({ type: "POISON", targetId: id });
     if (step.id === "diablillo" && d.resolved) return;
-    patch(step.id === "diablillo" && key === "target" && d.target !== id
+    const actor = (step.holders ?? []).map((holderId) => byId(state, holderId)).find(isAliveReally);
+    const goon = byId(state, id);
+    const goonHit = bmr && actor && GOON_TRIGGER_STEPS.has(step.id) && goon?.role === "goon" && goon.alive && !isImpaired(goon, state) && !state.nights[n]?.goon;
+    if (goonHit) {
+      dispatch({ type: "GOON_CHOSEN", goonId: id, chooserIds: step.holders.filter((holderId) => isAliveReally(byId(state, holderId))), stepId: step.id });
+    }
+    const sober = bmr && actor ? (goonHit ? false : d.sober ?? !isImpaired(actor, state)) : undefined;
+    if (bmr && step.id === "pukka" && sober) dispatch({ type: "PUKKA_POISON", targetId: id });
+    if (bmr && step.id === "po") dispatch({ type: "PO_ACT", mode: (d.wasCharged ?? state.poCharged) ? "three" : "one" });
+    const selection = step.id === "diablillo" && key === "target" && d.target !== id
       ? { [key]: id, redirect: null }
       : step.id === "criador" && key === "target" && d.target !== id
         ? { [key]: id, shownRole: null, shownFor: null }
-        : { [key]: id });
-    const keys = SLOTS[step.id];
+        : { [key]: id };
+    patch(sober === undefined ? selection : { ...selection, sober });
+    const keys = bmr ? bmrSlots(state, step, d, n) : SLOTS[step.id];
     const next = keys[keys.indexOf(key) + 1];
     setSlot(next ?? key);
   };
@@ -174,7 +209,7 @@ export default function NightAssistant({ setPicker, onShow }) {
     setPicker(() => (id) => choose(slot, id));
     return () => setPicker(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [slot, step?.id, d.resolved, state.poisonTarget, gameEnded]);
+  }, [slot, step?.id, d.resolved, state.poisonTarget, gameEnded, state]);
 
   const go = (dir) => {
     if (gameEnded) return;
@@ -206,7 +241,7 @@ export default function NightAssistant({ setPicker, onShow }) {
     ));
   }
   if (step.id === "_minions") {
-    const demon = state.players.find((p) => p.role === "diablillo" && p.alive);
+    const demon = state.players.find((p) => ROLES[p.role]?.team === "demonio" && p.alive);
     if (demon) {
       holders.unshift(demon);
     }
@@ -431,6 +466,19 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
   const alive = holders.filter((p) => p.alive);
   const sp = { state, d, slot, setSlot, choose };
 
+  if (state.scriptId === "bad-moon-rising" && !step.roleChange && !step.alignmentChange && !["_dusk", "_minions", "_demon", "_rose", "_dawn"].includes(step.id)) {
+    return <BmrStepBody step={step} d={d} patch={patch} sp={sp} onShow={onShow} holders={holders} n={n} />;
+  }
+
+  if (step.alignmentChange) {
+    const player = byId(state, step.alignmentChange.playerId);
+    const team = step.alignmentChange.alignment === "bien" ? "Bien" : "Mal";
+    return <>
+      <Instruction>Despertá a <b>{player?.name}</b> y avisale que ahora pertenece al equipo del <b>{team}</b>.</Instruction>
+      <ShowButton onShow={onShow} content={{ title: "Tu alineación ahora es", big: team, lines: [] }} />
+    </>;
+  }
+
   if (step.roleChange) {
     const player = byId(state, step.roleChange.playerId);
     const role = ROLES[player?.role ?? step.roleChange.roleId];
@@ -448,12 +496,13 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>¡Todos los jugadores cierran los ojos!</Instruction>
           {n === 1 && <ul className="list-disc pl-5 text-sm"><li>1ª noche: No hay asesinatos.</li></ul>}
+          {state.scriptId === "bad-moon-rising" && <ul className="list-disc pl-5 text-sm"><BmrDuskNotes state={state} /></ul>}
         </>
       );
     }
 
     case "_minions": {
-      const demon = state.players.find((p) => p.role === "diablillo");
+      const demon = state.players.find((p) => ROLES[p.role]?.team === "demonio");
       const minions = holders;
       const bluffs = (state.minionBluffs ?? []).filter(Boolean);
       return (
@@ -481,6 +530,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
             Despertá al Demonio.<br />
             Mostrále 3 roles del Bien que no están en juego.
           </Instruction>
+          {state.scriptId === "bad-moon-rising" && <LunaticDemonInfo state={state} />}
           <div className="grid gap-2">
             {[0, 1, 2].map((i) => (
               <div

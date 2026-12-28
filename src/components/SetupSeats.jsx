@@ -56,6 +56,19 @@ export default function SetupSeats({ settings, setSettings }) {
       </div>
 
       <div className="flex flex-col gap-4">
+        <div className="flex justify-end">
+          <Button
+            size="sm"
+            variant="pink"
+            disabled={historyCount === 0}
+            onClick={() => {
+              setHistoryDeleteFailed(false);
+              setConfirmClearHistory(true);
+            }}
+          >
+            Eliminar historial
+          </Button>
+        </div>
         <Card>
           <CardHeader>
             <CardTitle as="h2">1 · Ronda de Jugadores</CardTitle>
@@ -161,18 +174,6 @@ export default function SetupSeats({ settings, setSettings }) {
               </Alert>
             )}
           </div>
-          <Button
-            size="sm"
-            variant="pink"
-            className="w-full"
-            disabled={historyCount === 0}
-            onClick={() => {
-              setHistoryDeleteFailed(false);
-              setConfirmClearHistory(true);
-            }}
-          >
-            Borrar historial
-          </Button>
       </div>
       <Dialog
         open={confirmClearHistory}
@@ -180,17 +181,17 @@ export default function SetupSeats({ settings, setSettings }) {
           setConfirmClearHistory(open);
           if (!open) setHistoryDeleteFailed(false);
         }}
-        title="¿Borrar todo el historial?"
+        title="¿Eliminar todo el historial?"
         footer={
-          <div className="flex w-full justify-center gap-2">
+          <div className="flex w-full justify-center gap-4">
             <Button variant="secondary" onClick={() => setConfirmClearHistory(false)}>Cancelar</Button>
-            <Button variant="pink" onClick={deleteHistory}>Sí, borrar todo el historial</Button>
+            <Button variant="pink" onClick={deleteHistory}>Sí, eliminar todo el historial</Button>
           </div>
         }
       >
         <p className="text-sm">
-          {historyCount === 1 ? "Se eliminará la partida guardada" : `Se eliminarán las ${historyCount} partidas guardadas`} en este dispositivo.
-          Esta acción no se puede deshacer.
+          {historyCount === 1 ? "Se eliminará la partida guardada" : `Se eliminarán las ${historyCount} partidas guardadas`} en este dispositivo.<br /><br />
+          ADVERTENCIA: Esta acción no se puede deshacer.
         </p>
         {historyDeleteFailed && <p className="mt-2 text-sm font-semibold">No se pudo borrar el historial en este navegador.</p>}
       </Dialog>

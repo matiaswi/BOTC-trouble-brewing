@@ -110,7 +110,7 @@ export default function GameOver() {
             {history.length > 0 &&
               (confirmClear ? (
                 <div className="flex flex-wrap items-center justify-between gap-1">
-                  <span className="mb-1 w-full text-xs font-semibold">¿Qué querés borrar?</span>
+                  <span className="mb-1 w-full text-xs font-semibold">¿Qué querés eliminar?</span>
                   <Button size="sm" variant="secondary" className="min-w-[100px]" onClick={() => setConfirmClear(false)}>
                     Cancelar
                   </Button>
@@ -119,7 +119,7 @@ export default function GameOver() {
                 </div>
               ) : (
                 <button type="button" className="cursor-pointer self-start text-xs underline" onClick={() => setConfirmClear(true)}>
-                  Borrar historial…
+                  Eliminar historial…
                 </button>
               ))}
           </CardContent>

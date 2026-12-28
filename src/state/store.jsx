@@ -1,7 +1,8 @@
 import { createContext, useContext, useEffect, useReducer, useRef } from "react";
 import { ROLES } from "../data/roles.js";
 import { enabledScriptId, scriptRoles } from "../data/scripts.js";
-import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf, registrationRoles, winCheck } from "./logic.js";
+import { alignmentOf, byId, isAliveReally, isDemon, isGood, isImpaired, teamOf, alivePlayers, shuffle, lifeSnapshot, nightSteps, firstNightData, holdersOf, registrationRoles, winCheck } from "./logic.js";
+import { deathCheck } from "./BMR.js";
 
 // ---------------------------------------------------------------------------
 // Estado inicial
@@ -10,6 +11,7 @@ import { alignmentOf, byId, isImpaired, teamOf, alivePlayers, shuffle, lifeSnaps
 const STORAGE_KEY = "botc-moderador:v1";
 const SETTINGS_KEY = "botc-moderador:settings:v1";
 const SCHEMA = 1;
+const BMR_NON_WAKING = new Set(["gossip", "tinker", "moonchild"]);
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
@@ -22,6 +24,11 @@ export const newPlayer = (name, id = uid()) => ({
   formerRole: null,
   alive: true,
   poisoned: false,
+  poisonedBy: null,
+  drunk: [],
+  spent: false,
+  fakeDead: false,
+  roleInstance: uid(),
   notes: "",
   death: null,
 });
@@ -32,13 +39,25 @@ export function initialState(timerMinutes = 5) {
     setupStep: "bag", // bag → assign → extras
     scriptId: "trouble-brewing",
     lastPlayedScriptId: "trouble-brewing",
+    lastSetupScriptId: "trouble-brewing",
     mayordomoTargetId: null,
     players: [],
     bag: [],
     drunkToken: null,
+    lunaticRole: null,
+    godfatherShift: null,
     assignIndex: 0,
     redHerring: null,
     redHerringPlayer: null,
+    grandchildRole: null,
+    grandchild: null,
+    pukkaTarget: null,
+    poCharged: false,
+    lunaticPoCharged: false,
+    minstrel: null,
+    gossipTrue: null,
+    moonchild: null,
+    mastermind: null,
     demonBluffs: [],
     minionBluffs: [],
     minionBluffMode: "shared",
@@ -63,6 +82,7 @@ export function initialState(timerMinutes = 5) {
     lastExecution: null,
     pendingNewDemon: null,
     roleChanges: [],
+    alignmentChanges: [],
     poisonTarget: null,
     poisonerId: null,
     virginUsed: false,
@@ -205,6 +225,27 @@ function syncNightDecision(s, stepId, data, patch) {
   }
 }
 
+function syncBmrDecision(s, stepId, data, actor) {
+  if (s.scriptId !== "bad-moon-rising" || !actor) return;
+  const picked = ["target", "p1", "p2", "p3", "c1", "c2", "c3"]
+    .map((key) => data[key]).filter(Boolean).map((id) => byId(s, id))
+    .filter(Boolean).map((player) => `${player.name} (${ROLES[player.role]?.name ?? "sin rol"})`);
+  const night = s.nights[s.night];
+  night.decisionLogs ??= {};
+  const prior = night.decisionLogs[stepId];
+  const entry = s.log.find((item) => item.id === prior);
+  const roleId = stepId.startsWith("_lunatic_") ? "lunatic" : stepId;
+  const role = ROLES[roleId];
+  const text = picked.length && role
+    ? `${role.icon} ${role.name} (${actor.name}) señaló a ${picked.join(" y ")}.`
+    : null;
+  if (entry && text) entry.text = text;
+  else if (entry) {
+    s.log = s.log.filter((item) => item.id !== prior);
+    delete night.decisionLogs[stepId];
+  } else if (text) night.decisionLogs[stepId] = log(s, text);
+}
+
 function recordPreparedPing(s) {
   const night = s.nights[s.night];
   const id = night?.stepId;
@@ -255,6 +296,13 @@ function changePlayerRole(s, p, roleId, cause = "manual") {
   if (previousRole === "mayordomo") s.mayordomoTargetId = null;
   clearRoleEffects(s, p);
   p.role = roleId;
+  p.roleInstance = uid();
+  p.spent = false;
+  p.fakeDead = false;
+  p.drunk = [];
+  if (s.scriptId === "bad-moon-rising" && s.phase === "game" && s.isNight && ["grandmother", "godfather", "lunatic"].includes(roleId)) {
+    (s.nights[s.night].revivedRoles ??= []).push({ playerId: p.id, roleId });
+  }
   if (s.phase !== "game" || !previousRole || !roleId) return;
   const currentStep = s.nights?.[s.night]?.stepId;
   const afterStepId = s.isNight ? (currentStep ?? "_dusk") : "_dusk";
@@ -273,6 +321,16 @@ function changePlayerRole(s, p, roleId, cause = "manual") {
   });
 }
 
+function queueAlignmentChange(s, player) {
+  if (s.phase !== "game") return;
+  const night = s.isNight ? s.night : s.day + 1;
+  const afterStepId = s.isNight ? (s.nights?.[s.night]?.stepId ?? "_dusk") : "_dusk";
+  s.alignmentChanges ??= [];
+  const pending = s.alignmentChanges.find((change) => change.playerId === player.id && change.night === night && change.afterStepId === "_dusk");
+  if (pending) pending.alignment = alignmentOf(player);
+  else s.alignmentChanges.push({ id: uid(), playerId: player.id, alignment: alignmentOf(player), night, afterStepId });
+}
+
 const CAUSES = {
   ejecucion: "ejecutado",
   demonio: "asesinado por el Demonio",
@@ -280,14 +338,22 @@ const CAUSES = {
   virgen: "ejecutado por la habilidad de la Virgen",
   starpass: "se mató a sí mismo (Diablillo)",
   manual: "marcado manualmente como muerto",
+  asesino: "asesinado por el Asesino",
+  padrino: "asesinado por el Padrino",
+  chismoso: "muerto por el Chismoso",
+  apostador: "perdió su apuesta (Apostador)",
+  hijoLuna: "elegido por la Hija de la Luna",
+  hojalatero: "murió (Tinker)",
+  abuela: "murió junto a su nieto (Abuela)",
 };
 
 function kill(s, id, cause = "manual") {
   const p = byId(s, id);
-  if (!p || !p.alive) return;
+  if (!p || (!p.alive && !(s.scriptId === "bad-moon-rising" && p.fakeDead))) return;
   const previousLogIds = new Set(s.log.map((entry) => entry.id));
   const aliveBefore = alivePlayers(s).length;
   p.alive = false;
+  p.fakeDead = false;
   if (p.role === "mayordomo") s.mayordomoTargetId = null;
   const when = s.isNight ? "noche" : "dia";
   const round = s.isNight ? s.night : s.day;
@@ -348,7 +414,71 @@ function kill(s, id, cause = "manual") {
       s.winner = { team: "mal", reason: `El Santo (${p.name}) fue ejecutado.` };
     }
   }
+  if (s.scriptId === "bad-moon-rising") afterDeathBmr(s, p, cause);
   p.death.logIds = s.log.filter((entry) => !previousLogIds.has(entry.id)).map((entry) => entry.id);
+}
+
+function afterDeathBmr(s, p, cause) {
+  if (cause === "demonio" && s.grandchild === p.id) {
+    for (const gm of holdersOf(s, "grandmother").filter((player) => player.alive && !isImpaired(player, s))) {
+      const outcome = deathCheck(s, gm.id, "abuela");
+      applyBmrDeath(s, gm.id, "abuela", outcome.effect);
+    }
+  }
+  if (cause === "ejecucion" && teamOf(p) === "minion") {
+    const minstrel = holdersOf(s, "minstrel").find((player) => player.alive && !isImpaired(player, s));
+    if (minstrel) s.minstrel = { until: s.day + 2, by: minstrel.id, day: s.day };
+  }
+  if (cause === "ejecucion" && isDemon(p) && !s.mastermind) {
+    const mastermind = holdersOf(s, "mastermind").find((player) => player.alive && !isImpaired(player, s));
+    if (mastermind && !s.players.some((player) => player.id !== p.id && isDemon(player) && isAliveReally(player))) {
+      s.mastermind = { day: s.day, by: mastermind.id };
+    }
+  }
+  if (p.role === "moonchild") s.moonchild = { id: p.id, target: null, good: null, day: null };
+}
+
+function applyBmrDeath(s, id, cause, effect) {
+  const p = byId(s, id);
+  if (!p) return;
+  if (effect === "kill") return kill(s, id, cause);
+  if (effect === "fool") {
+    p.spent = true;
+    log(s, `🃏 ${p.name} (Bufón) no muere y pierde su habilidad.`);
+  } else if (effect === "zombuul") {
+    const eventId = uid();
+    p.alive = false;
+    p.fakeDead = true;
+    p.spent = true;
+    p.death = { when: s.isNight ? "noche" : "dia", n: s.isNight ? s.night : s.day, cause, fake: true, eventId };
+    s.deathEvents.push({ id: eventId, playerId: p.id, playerName: p.name, roleId: p.role,
+      roleName: ROLES[p.role]?.name, alignment: alignmentOf(p), causeCode: cause,
+      cause: CAUSES[cause] ?? cause, phase: s.isNight ? "noche" : "dia",
+      round: s.isNight ? s.night : s.day, recordedAt: Date.now(), fake: true });
+    log(s, `🧟 ${p.name} (Zombuul) «muere»: sigue vivo y cuenta como muerto.`);
+  } else {
+    log(s, `🛡️ ${p.name} no muere.`);
+  }
+}
+
+function reviveBmr(s, id, message) {
+  const p = byId(s, id);
+  if (!p || isAliveReally(p)) return;
+  const event = (s.deathEvents ?? []).find((death) => death.id === p.death?.eventId);
+  if (event) event.revived = { night: s.isNight, n: s.isNight ? s.night : s.day, at: Date.now() };
+  clearRoleEffects(s, p);
+  p.alive = true;
+  p.fakeDead = false;
+  p.death = null;
+  p.spent = false;
+  p.roleInstance = uid();
+  p.drunk = [];
+  p.poisoned = false;
+  p.poisonedBy = null;
+  if (s.isNight && ["grandmother", "godfather", "lunatic"].includes(p.role)) {
+    (s.nights[s.night].revivedRoles ??= []).push({ playerId: p.id, roleId: p.role });
+  }
+  if (message) log(s, message);
 }
 
 function removeLogs(s, ids = []) {
@@ -361,6 +491,46 @@ function removeDeathEvent(s, player) {
   s.deathEvents = (s.deathEvents ?? []).filter((event) => event.id !== player.death.eventId);
 }
 
+function bmrUndoPoint(s) {
+  return { players: structuredClone(s.players), deathIds: new Set((s.deathEvents ?? []).map((event) => event.id)),
+    logIds: new Set(s.log.map((entry) => entry.id)), grandchild: s.grandchild,
+    minstrel: structuredClone(s.minstrel), mastermind: structuredClone(s.mastermind),
+    moonchild: structuredClone(s.moonchild), pukkaTarget: s.pukkaTarget,
+    lastExecution: s.lastExecution ? structuredClone({ ...s.lastExecution, undo: undefined }) : null,
+    executions: structuredClone(s.executions) };
+}
+
+function bmrUndoChanges(s, before) {
+  return {
+    players: before.players.filter((player, index) => JSON.stringify(player) !== JSON.stringify(s.players[index])),
+    deathIds: (s.deathEvents ?? []).filter((event) => !before.deathIds.has(event.id)).map((event) => event.id),
+    logIds: s.log.filter((entry) => !before.logIds.has(entry.id)).map((entry) => entry.id),
+    grandchild: before.grandchild, minstrel: before.minstrel, mastermind: before.mastermind,
+    moonchild: before.moonchild, pukkaTarget: before.pukkaTarget,
+    lastExecution: before.lastExecution, executions: before.executions,
+  };
+}
+
+function restoreBmrUndo(s, undo) {
+  if (!undo) return;
+  for (const player of undo.players) {
+    const index = s.players.findIndex((current) => current.id === player.id);
+    if (index >= 0) s.players[index] = player;
+  }
+  const deathIds = new Set(undo.deathIds);
+  const logIds = new Set(undo.logIds);
+  s.deathEvents = (s.deathEvents ?? []).filter((event) => !deathIds.has(event.id));
+  s.log = s.log.filter((entry) => !logIds.has(entry.id));
+  s.grandchild = undo.grandchild;
+  s.minstrel = undo.minstrel;
+  s.mastermind = undo.mastermind;
+  s.moonchild = undo.moonchild;
+  s.pukkaTarget = undo.pukkaTarget;
+  s.lastExecution = undo.lastExecution;
+  s.executions = undo.executions;
+  s.winner = null;
+}
+
 function deathLogIds(s, player) {
   if (player?.death?.logIds) return player.death.logIds;
   if (!player?.death) return [];
@@ -371,6 +541,22 @@ function deathLogIds(s, player) {
 
 function clearRoleEffects(s, p) {
   if (!p) return;
+
+  for (const player of s.players) {
+    player.drunk = (player.drunk ?? []).filter((effect) => effect.by !== p.id);
+  }
+  if (p.role === "pukka" && s.pukkaTarget) {
+    const target = byId(s, s.pukkaTarget);
+    if (target) { target.poisoned = false; target.poisonedBy = null; }
+    s.pukkaTarget = null;
+  }
+  if (p.role === "grandmother") s.grandchild = null;
+  if (p.role === "minstrel" && s.minstrel?.by === p.id) s.minstrel = null;
+  if (p.role === "po") s.poCharged = false;
+  if (p.role === "lunatic") s.lunaticPoCharged = false;
+  if (p.role === "gossip") s.gossipTrue = null;
+  if (p.role === "moonchild" && s.moonchild?.id === p.id) s.moonchild = null;
+  if (p.role === "mastermind" && s.mastermind?.by === p.id) s.mastermind = null;
 
   // El veneno pertenece al jugador que lo aplicó, incluso si luego cambia de rol.
   if (s.poisonerId === p.id) {
@@ -444,10 +630,15 @@ function reduceState(state, action) {
       if (s.phase !== "roles" || id !== action.id || id === s.scriptId) return state;
       const allowed = new Set(scriptRoles(id));
       s.scriptId = id;
+      s.lastSetupScriptId = id;
       s.bag = s.bag.filter((role) => allowed.has(role));
       if (!s.bag.includes("borracho")) s.drunkToken = null;
+      s.lunaticRole = null;
+      s.godfatherShift = null;
       s.redHerring = null;
       s.redHerringPlayer = null;
+      s.grandchildRole = null;
+      s.grandchild = null;
       s.demonBluffs = [];
       s.minionBluffs = [];
       s.minionBluffMode = "shared";
@@ -460,6 +651,24 @@ function reduceState(state, action) {
     case "SET":
       s[action.key] = action.value;
       return s;
+    case "ADVANCE_SETUP":
+      if (s.phase !== "roles" || s.setupStep !== "bag") return state;
+      s.lastSetupScriptId = enabledScriptId(s.scriptId);
+      s.setupStep = "extras";
+      return s;
+    case "SET_LUNATIC_ROLE": {
+      const roleId = action.roleId || null;
+      if (s.phase !== "roles" || (roleId && !s.bag.includes("lunatic"))) return state;
+      if (roleId && (ROLES[roleId]?.team !== "demonio" || !scriptRoles(s.scriptId).includes(roleId))) return state;
+      s.lunaticRole = roleId;
+      for (const player of s.players) if (player.role === "lunatic") player.drunkAs = roleId;
+      return s;
+    }
+    case "SET_GODFATHER_SHIFT": {
+      if (s.phase !== "roles" || !s.bag.includes("godfather") || ![-1, 1].includes(action.shift)) return state;
+      s.godfatherShift = action.shift;
+      return s;
+    }
     case "SET_GAME_DETAIL":
       if (!["moderator", "location"].includes(action.field)) return state;
       s[`${action.field}Option`] = action.option;
@@ -476,6 +685,8 @@ function reduceState(state, action) {
       if (i >= 0) {
         s.bag.splice(i, 1);
         if (action.roleId === "borracho") s.drunkToken = null;
+        if (action.roleId === "lunatic") s.lunaticRole = null;
+        if (action.roleId === "godfather") s.godfatherShift = null;
       } else s.bag.push(action.roleId);
       return s;
     }
@@ -485,6 +696,8 @@ function reduceState(state, action) {
       if (![...action.roles, action.drunkAs].filter(Boolean).every((role) => allowed.has(role))) return state;
       s.bag = [...action.roles];
       s.drunkToken = action.drunkAs ?? null;
+      s.lunaticRole = action.lunaticAs ?? null;
+      s.godfatherShift = null;
       s.redHerring = null;
       s.demonBluffs = [];
       s.minionBluffs = [];
@@ -503,7 +716,8 @@ function reduceState(state, action) {
       }
       const p = byId(s, action.playerId);
       p.role = action.roleId;
-      p.drunkAs = action.roleId === "borracho" ? s.drunkToken : null;
+      p.drunkAs = action.roleId === "borracho" ? s.drunkToken
+        : action.roleId === "lunatic" ? s.lunaticRole : null;
       const idx = s.players.findIndex((x) => x.id === action.playerId);
       const n = s.players.length;
       let next = null;
@@ -531,7 +745,8 @@ function reduceState(state, action) {
       for (const p of s.players) {
         if (!p.role && left.length) {
           p.role = left.pop();
-          p.drunkAs = p.role === "borracho" ? s.drunkToken : null;
+          p.drunkAs = p.role === "borracho" ? s.drunkToken
+            : p.role === "lunatic" ? s.lunaticRole : null;
         }
       }
       if (s.players.every((p) => p.role)) s.assignIndex = null;
@@ -539,6 +754,8 @@ function reduceState(state, action) {
     }
 
     case "START_GAME": {
+      if (s.bag.includes("lunatic") &&
+        (!s.lunaticRole || ROLES[s.lunaticRole]?.team !== "demonio" || !scriptRoles(s.scriptId).includes(s.lunaticRole))) return state;
       s.lastPlayedScriptId = s.scriptId;
       s.phase = "game";
       s.isNight = true;
@@ -555,6 +772,7 @@ function reduceState(state, action) {
         p.startDrunkAs = p.drunkAs;
         p.startAlignment = alignmentOf(p);
       }
+      s.grandchild = s.players.find((p) => p.role === s.grandchildRole)?.id ?? null;
       s.nights = { 1: { step: 0, data: firstNightData(s), lifeStart: lifeSnapshot(s.players) } };
       s.log = [];
       log(s, `🎲 Comienza la partida con ${s.players.length} jugadores.`);
@@ -566,6 +784,19 @@ function reduceState(state, action) {
     case "NIGHT_GOTO":
       if (s.nights[s.night]?.stepId !== action.stepId) recordPreparedPing(s);
       s.nights[s.night] ??= { step: 0, data: {} };
+      if (s.scriptId === "bad-moon-rising") {
+        const steps = nightSteps(state, s.night);
+        const from = Math.max(0, steps.findIndex((step) => step.id === s.nights[s.night].stepId));
+        const to = Math.min(action.step, steps.length);
+        const woke = s.nights[s.night].woke ??= {};
+        for (let index = from; index < to; index++) {
+          const step = steps[index];
+          if (step?.active && step.role && !BMR_NON_WAKING.has(step.role) &&
+            !(isDemon({ role: step.role }) && s.nights[s.night].data.exorcist?.target === step.holders?.[0])) {
+            woke[step.id] = step.holders.filter((id) => isAliveReally(byId(state, id)));
+          }
+        }
+      }
       s.nights[s.night].step = action.step;
       s.nights[s.night].stepId = action.stepId ?? null;
       recordPreparedSelection(s, action.stepId);
@@ -581,6 +812,14 @@ function reduceState(state, action) {
       if (index < 0 || next < 0) return state;
       recordPreparedPing(s);
       s.nights[s.night] ??= { step: 0, data: {} };
+      if (s.scriptId === "bad-moon-rising") {
+        const leaving = steps[index];
+        if (leaving?.active && leaving.role && !BMR_NON_WAKING.has(leaving.role) &&
+          !(isDemon({ role: leaving.role }) && s.nights[s.night].data.exorcist?.target === leaving.holders?.[0])) {
+          const woke = s.nights[s.night].woke ??= {};
+          woke[leaving.id] = leaving.holders.filter((id) => isAliveReally(byId(s, id)));
+        }
+      }
       s.nights[s.night].step = next;
       s.nights[s.night].stepId = steps[next].id;
       recordPreparedSelection(s, steps[next].id);
@@ -597,13 +836,19 @@ function reduceState(state, action) {
       const d = s.nights[s.night].data;
       const previousTarget = d[action.stepId]?.target;
       d[action.stepId] = { ...(d[action.stepId] ?? {}), ...action.patch };
+      if (action.stepId === "_lunatic_po" && action.patch.c1) {
+        if (!("wasCharged" in d[action.stepId])) d[action.stepId].wasCharged = !!s.lunaticPoCharged;
+        s.lunaticPoCharged = false;
+      }
       const night = s.nights[s.night];
       night.meta ??= {};
-      const actor = holdersOf(s, action.stepId).find((p) => p.alive) ?? holdersOf(s, action.stepId)[0];
+      const stepHolders = nightSteps(s, s.night).find((step) => step.id === action.stepId)?.holders ?? [];
+      const actors = stepHolders.map((id) => byId(s, id)).filter(Boolean);
+      const actor = actors.find((p) => p.alive) ?? actors[0];
       const meta = night.meta[action.stepId] ??= { by: actor ? [{ id: actor.id, role: actor.role }] : [], picks: {}, at: Date.now() };
       if (actor && d[action.stepId].sober == null) d[action.stepId].sober = !isImpaired(actor);
       for (const [key, id] of Object.entries(action.patch)) {
-        if (!/^(target|p[12])$/.test(key)) continue;
+        if (!/^(target|p\d|m\d|c\d)$/.test(key)) continue;
         const target = byId(s, id);
         if (target) meta.picks[key] = { id, role: target.role, alive: target.alive, at: Date.now() };
         else delete meta.picks[key];
@@ -614,6 +859,9 @@ function reduceState(state, action) {
         d[action.stepId].targetWasDead = !!target && !target.alive;
       }
       syncNightDecision(s, action.stepId, d[action.stepId], action.patch);
+      if (s.scriptId === "bad-moon-rising" && Object.keys(action.patch).some((key) => /^(target|p\d|c\d)$/.test(key))) {
+        syncBmrDecision(s, action.stepId, d[action.stepId], actor);
+      }
       return s;
     }
 
@@ -639,6 +887,177 @@ function reduceState(state, action) {
 
     case "KILL":
       kill(s, action.id, action.cause);
+      return s;
+
+    // ----- Bad Moon Rising -----
+    case "RESOLVE_DEATH": {
+      if (s.scriptId !== "bad-moon-rising") return state;
+      const { id, cause, effect, stepId, key = "target", after = {} } = action;
+      const target = byId(s, id);
+      if (!target) return state;
+      const before = bmrUndoPoint(s);
+      applyBmrDeath(s, id, cause, effect);
+      if (after.spend) {
+        const spent = byId(s, after.spend);
+        if (spent) spent.spent = true;
+      }
+      if (after.unpoison) {
+        const previous = byId(s, after.unpoison);
+        if (previous) { previous.poisoned = false; previous.poisonedBy = null; }
+        if (after.clearPukka && s.pukkaTarget === after.unpoison) s.pukkaTarget = null;
+      }
+      if (after.clearMoonchild) s.moonchild = null;
+      if (stepId) {
+        s.nights[s.night] ??= { step: 0, data: {} };
+        const d = s.nights[s.night].data[stepId] ??= {};
+        d[`res_${key}`] = { id, effect, text: action.text ?? null, undo: bmrUndoChanges(s, before) };
+      } else {
+        s.bmrLocalUndo = { id, effect, undo: bmrUndoChanges(s, before) };
+      }
+      return s;
+    }
+    case "UNDO_DEATH": {
+      if (s.scriptId !== "bad-moon-rising") return state;
+      const target = byId(s, action.id);
+      if (!target) return state;
+      const saved = action.stepId ? s.nights?.[s.night]?.data?.[action.stepId]?.[`res_${action.key}`]
+        : s.bmrLocalUndo;
+      if (saved?.undo) {
+        restoreBmrUndo(s, saved.undo);
+        if (action.stepId) delete s.nights?.[s.night]?.data?.[action.stepId]?.[`res_${action.key}`];
+        else s.bmrLocalUndo = null;
+        return s;
+      }
+      if (action.effect === "kill" && !target.alive) {
+        removeLogs(s, deathLogIds(s, target));
+        removeDeathEvent(s, target);
+        target.alive = true;
+        target.death = null;
+      } else if (action.effect === "fool") target.spent = false;
+      else if (action.effect === "zombuul") {
+        target.alive = true;
+        target.fakeDead = false;
+        target.spent = false;
+        target.death = null;
+      }
+      if (action.stepId) delete s.nights?.[s.night]?.data?.[action.stepId]?.[`res_${action.key}`];
+      return s;
+    }
+    case "REVIVE":
+      if (s.scriptId !== "bad-moon-rising") return state;
+      reviveBmr(s, action.id, action.text ?? `✨ ${byId(s, action.id)?.name} vuelve a la vida.`);
+      return s;
+    case "SPEND": {
+      const player = byId(s, action.id);
+      if (player) player.spent = action.value ?? true;
+      return s;
+    }
+    case "DRUNK_ADD": {
+      const player = byId(s, action.id);
+      if (!player) return state;
+      player.drunk = (player.drunk ?? []).filter((effect) => effect.source !== action.source);
+      const source = action.by ? byId(s, action.by) : s.players.find((p) => p.role === action.source);
+      player.drunk.push({ source: action.source, until: action.until ?? null,
+        by: action.by ?? source?.id ?? null, instance: source?.roleInstance ?? null });
+      return s;
+    }
+    case "DRUNK_REMOVE": {
+      const player = byId(s, action.id);
+      if (player) player.drunk = (player.drunk ?? []).filter((effect) => effect.source !== action.source);
+      return s;
+    }
+    case "TOGGLE_DRUNK": {
+      const player = byId(s, action.id);
+      if (!player) return state;
+      player.drunk ??= [];
+      if (player.drunk.some((effect) => effect.source === "manual")) {
+        player.drunk = player.drunk.filter((effect) => effect.source !== "manual");
+      } else player.drunk.push({ source: "manual", until: null, by: null });
+      return s;
+    }
+    case "GOON_CHOSEN": {
+      if (s.scriptId !== "bad-moon-rising" || !s.isNight) return state;
+      const goon = byId(s, action.goonId);
+      const night = s.nights[s.night];
+      if (!goon || night?.goon || isImpaired(goon, s)) return state;
+      night.goon = { stepId: action.stepId, by: action.chooserIds };
+      const choosers = action.chooserIds.map((id) => byId(s, id)).filter(Boolean);
+      for (const chooser of choosers) chooser.drunk.push({ source: "goon", until: s.night + 1, by: goon.id, instance: goon.roleInstance });
+      if (choosers[0]) {
+        const before = alignmentOf(goon);
+        goon.alignment = alignmentOf(choosers[0]);
+        log(s, `🥊 ${choosers[0].name} eligió al Matón (${goon.name}): queda borracho. El Matón pasa al equipo del ${goon.alignment === "bien" ? "Bien" : "Mal"}.`);
+        if (before !== goon.alignment) queueAlignmentChange(s, goon);
+      }
+      return s;
+    }
+    case "PUKKA_POISON": {
+      const data = s.nights[s.night].data.pukka ??= {};
+      if (!("prev" in data)) data.prev = s.pukkaTarget ?? null;
+      const previous = byId(s, s.pukkaTarget);
+      if (previous && previous.id !== data.prev && previous.id !== action.targetId) { previous.poisoned = false; previous.poisonedBy = null; }
+      const target = byId(s, action.targetId);
+      if (target) {
+        target.poisoned = true;
+        target.poisonedBy = { id: s.players.find((p) => p.role === "pukka")?.id, instance: s.players.find((p) => p.role === "pukka")?.roleInstance };
+        s.pukkaTarget = target.id;
+        log(s, `🐍 El Pukka envenenó a ${target.name} (${ROLES[target.role]?.name}).`);
+      }
+      return s;
+    }
+    case "PO_ACT": {
+      const data = s.nights[s.night].data.po ??= {};
+      if (!("wasCharged" in data)) data.wasCharged = !!s.poCharged;
+      data.mode = action.mode;
+      s.poCharged = action.mode === "none";
+      return s;
+    }
+    case "LUNATIC_PO_PASS": {
+      if (s.scriptId !== "bad-moon-rising") return state;
+      const data = s.nights[s.night].data._lunatic_po ??= {};
+      data.mode = "none";
+      s.lunaticPoCharged = true;
+      return s;
+    }
+    case "COURTIER_USE": {
+      const courtier = byId(s, action.courtierId);
+      if (!courtier || courtier.spent || !scriptRoles(s.scriptId).includes(action.roleId)) return state;
+      const data = s.nights[s.night].data.courtier ??= {};
+      data.role = action.roleId;
+      data.used = true;
+      courtier.spent = true;
+      const target = s.players.find((p) => p.role === action.roleId);
+      if (target && !isImpaired(courtier, s)) {
+        target.drunk.push({ source: "courtier", until: s.night + 3, by: courtier.id, instance: courtier.roleInstance });
+        log(s, `${ROLES.courtier.icon} El Cortesano (${courtier.name}) emborrachó a ${target.name} (${ROLES[target.role].name}) por 3 noches y 3 días.`);
+      }
+      return s;
+    }
+    case "PROFESSOR_USE": {
+      const professor = byId(s, action.professorId);
+      const target = byId(s, action.targetId);
+      if (!professor || !target || professor.spent) return state;
+      professor.spent = true;
+      const data = s.nights[s.night].data.professor ??= {};
+      data.used = true;
+      data.target = target.id;
+      if (!isImpaired(professor, s) && teamOf(target) === "civil" && !isAliveReally(target)) {
+        reviveBmr(s, target.id, `${ROLES.professor.icon} El Profesor (${professor.name}) revivió a ${target.name} (${ROLES[target.role].name}).`);
+        data.revived = target.id;
+      }
+      return s;
+    }
+    case "MOONCHILD_CHOOSE": {
+      const target = byId(s, action.targetId);
+      if (!target || !s.moonchild) return state;
+      s.moonchild.target = target.id;
+      s.moonchild.good = isGood(target);
+      s.moonchild.day = s.day;
+      log(s, `${ROLES.moonchild.icon} La Hija de la Luna señaló a ${target.name} (${ROLES[target.role]?.name}).`);
+      return s;
+    }
+    case "GOSSIP_TRUE":
+      s.gossipTrue = action.value ? s.day : null;
       return s;
 
     case "STARPASS": {
@@ -692,6 +1111,10 @@ function reduceState(state, action) {
       return s;
     }
     case "START_NIGHT": {
+      if (s.scriptId === "bad-moon-rising" && s.mastermind && s.day >= s.mastermind.day + 1 && s.lastExecution?.day !== s.day) {
+        s.winner = { team: "bien", reason: "Nadie fue ejecutado en el día extra del Mastermind." };
+        return s;
+      }
       const alive = alivePlayers(s);
       const mayor = alive.find((p) => p.role === "alcalde");
       const executedToday = s.lastExecution?.day === s.day;
@@ -717,6 +1140,16 @@ function reduceState(state, action) {
         s.phaseLog.push({ night: true, n: s.night, at: Date.now() });
       }
       s.nights[s.night] = { step: 0, data: {}, lifeStart: lifeSnapshot(s.players) };
+      if (s.scriptId === "bad-moon-rising") {
+        s.nights[s.night].revivedRoles = (s.roleChanges ?? [])
+          .filter((change) => change.night === s.night && change.afterStepId === "_dusk" &&
+            ["grandmother", "godfather", "lunatic"].includes(change.roleId))
+          .map((change) => ({ playerId: change.playerId, roleId: change.roleId }));
+        for (const player of s.players) {
+          player.drunk = (player.drunk ?? []).filter((effect) => effect.until == null || effect.until > s.night);
+        }
+        if (s.minstrel?.until <= s.night) s.minstrel = null;
+      }
       s.timer = { ...s.timer, endsAt: null, remaining: s.timer.minutes * 60000, firedAt: null };
       log(s, `🌙 Noche ${s.night}: Anochecer`);
       return s;
@@ -734,6 +1167,23 @@ function reduceState(state, action) {
     case "EXECUTE": {
       const p = byId(s, action.id);
       if (!p) return state;
+      if (s.scriptId === "bad-moon-rising") {
+        const before = bmrUndoPoint(s);
+        const previousLogIds = new Set(s.log.map((entry) => entry.id));
+        const wasAlive = isAliveReally(p);
+        const effect = wasAlive ? action.effect ?? deathCheck(s, p.id, "ejecucion").effect : "none";
+        if (s.mastermind && s.day >= s.mastermind.day + 1) {
+          s.winner = { team: isGood(p) ? "mal" : "bien", reason: `Mastermind: ejecutaron a ${p.name} en el día extra.` };
+        }
+        if (wasAlive) applyBmrDeath(s, p.id, "ejecucion", effect);
+        else log(s, `✖️ ${p.name} (${ROLES[p.role]?.name}) fue ejecutado, pero ya estaba muerto.`);
+        s.lastExecution = { id: p.id, day: s.day, effect, alreadyDead: !wasAlive,
+          logIds: s.log.filter((entry) => !previousLogIds.has(entry.id)).map((entry) => entry.id) };
+        s.executions ??= [];
+        s.executions.push({ id: p.id, day: s.day, effect, role: p.role, alignment: alignmentOf(p), at: Date.now() });
+        s.lastExecution.undo = bmrUndoChanges(s, before);
+        return s;
+      }
       if (!p.alive) {
         s.lastExecution = { id: p.id, day: s.day, alreadyDead: true };
         s.executions ??= [];
@@ -746,6 +1196,27 @@ function reduceState(state, action) {
       const ex = s.lastExecution;
       if (!ex || ex.day !== s.day) return state;
       const p = byId(s, ex.id);
+      if (s.scriptId === "bad-moon-rising") {
+        if (ex.undo) {
+          restoreBmrUndo(s, ex.undo);
+          return s;
+        }
+        removeLogs(s, ex.logIds);
+        if (ex.effect === "kill" && p && !p.alive) {
+          removeDeathEvent(s, p);
+          p.alive = true;
+          p.death = null;
+        } else if (ex.effect === "fool" && p) p.spent = false;
+        else if (ex.effect === "zombuul" && p) {
+          p.alive = true; p.fakeDead = false; p.spent = false; p.death = null;
+        }
+        if (s.minstrel?.day === s.day) s.minstrel = null;
+        if (s.mastermind?.day === s.day) s.mastermind = null;
+        s.winner = null;
+        s.executions = (s.executions ?? []).filter((entry) => !(entry.id === ex.id && entry.day === ex.day));
+        s.lastExecution = null;
+        return s;
+      }
       s.executions = (s.executions ?? []).filter((e) => !(e.id === ex.id && e.day === ex.day));
       const oldExecutionLog = ex.alreadyDead && !ex.logIds
         ? [...s.log].reverse().find((entry) => entry.text.startsWith(`✖️ ${p?.name} (`) && entry.at === `D${ex.day}`)
@@ -832,13 +1303,15 @@ function reduceState(state, action) {
       const p = byId(s, action.id);
       if (p && (action.alignment === "bien" || action.alignment === "mal") && alignmentOf(p) !== action.alignment) {
         p.alignment = action.alignment;
+        queueAlignmentChange(s, p);
       }
       return s;
     }
     case "TOGGLE_ALIVE": {
       const p = byId(s, action.id);
       if (!p) return state;
-      if (p.alive) kill(s, p.id, "manual");
+      if (isAliveReally(p)) kill(s, p.id, "manual");
+      else if (s.scriptId === "bad-moon-rising") reviveBmr(s, p.id, `↩️ ${p.name} fue revivido manualmente.`);
       else {
         const event = (s.deathEvents ?? []).find((d) => d.id === p.death?.eventId);
         if (event) event.revived = { night: s.isNight, n: s.isNight ? s.night : s.day, at: Date.now() };
@@ -870,7 +1343,8 @@ function reduceState(state, action) {
       const previousRole = p.role;
 
       changePlayerRole(s, p, action.roleId);
-      p.drunkAs = action.roleId === "borracho" ? action.drunkAs ?? p.drunkAs : null;
+      p.drunkAs = action.roleId === "borracho" ? action.drunkAs ?? p.drunkAs
+        : action.roleId === "lunatic" ? action.drunkAs ?? s.lunaticRole ?? s.bag.find((role) => ROLES[role]?.team === "demonio") : null;
       const change = s.roleChanges?.at(-1);
       if (previousRole !== action.roleId && s.phase === "game" && s.isNight && change?.playerId === p.id && change.roleId === action.roleId) {
         const night = s.nights[s.night];
@@ -934,7 +1408,8 @@ function reduceState(state, action) {
     case "NEW_GAME": {
       const fresh = initialState(s.timer.minutes);
       fresh.lastPlayedScriptId = s.lastPlayedScriptId ?? fresh.lastPlayedScriptId;
-      fresh.scriptId = fresh.lastPlayedScriptId;
+      fresh.lastSetupScriptId = enabledScriptId(s.lastSetupScriptId ?? fresh.lastPlayedScriptId);
+      fresh.scriptId = fresh.lastSetupScriptId;
       if (action.keepPlayers && s.players.length) {
         fresh.players = s.players.map((p) => newPlayer(p.name, p.id));
         fresh.phase = "roles";
@@ -989,7 +1464,7 @@ function loadState() {
     if (env?.schema !== SCHEMA || typeof env.state !== "object") throw new Error("schema");
     // Se completan campos faltantes con los valores por defecto.
     const base = initialState(5);
-    return { ...base, ...env.state, scriptId: enabledScriptId(env.state.scriptId), lastPlayedScriptId: enabledScriptId(env.state.lastPlayedScriptId), timer: { ...base.timer, ...env.state.timer, minutes: 5, remaining: 300000, endsAt: null, firedAt: null } };
+    return { ...base, ...env.state, scriptId: enabledScriptId(env.state.scriptId), lastPlayedScriptId: enabledScriptId(env.state.lastPlayedScriptId), lastSetupScriptId: enabledScriptId(env.state.lastSetupScriptId ?? env.state.lastPlayedScriptId), timer: { ...base.timer, ...env.state.timer, minutes: 5, remaining: 300000, endsAt: null, firedAt: null } };
   } catch (e) {
     try {
       localStorage.setItem(`${STORAGE_KEY}:corrupt:${Date.now()}`, raw);

@@ -6,11 +6,19 @@ import { alivePlayers, byId, holdersOf, roleName, votesNeeded, winCheck } from "
 import { PlayerSelect } from "./ui.jsx";
 import { ROLES } from "../data/roles.js";
 import TimerCard from "./Timer.jsx";
+import BmrDayCards, { executionOutcomeText } from "./BMRDay.jsx";
+import { deathCheck, statusMarks } from "../state/BMR.js";
 
 /** Marcas para la ronda durante el día: el jugador elegido para ejecutar. */
 export function dayDecorations(state, exec, abilityPick, abilityTarget) {
   const selected = {};
   const marks = {};
+  if (state.scriptId === "bad-moon-rising") {
+    for (const player of state.players) {
+      const playerMarks = statusMarks(state, player);
+      if (playerMarks.length) marks[player.id] = playerMarks;
+    }
+  }
   if (state.mayordomoTargetId) marks[state.mayordomoTargetId] = [["🛎️", "Amo elegido por el Mayordomo"]];
   if (exec?.target) selected[exec.target] = "⚖️";
   if (abilityTarget && abilityPick) selected[abilityTarget] = abilityPick === "slayer" ? "🏹" : "🕊️";
@@ -37,6 +45,10 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
   const alive = alivePlayers(state);
   const need = votesNeeded(state);
   const executedToday = state.lastExecution?.day === state.day ? byId(state, state.lastExecution.id) : null;
+  const bmr = state.scriptId === "bad-moon-rising";
+  const executionTarget = byId(state, exec?.target);
+  const executionCheck = bmr && executionTarget && (executionTarget.alive || executionTarget.fakeDead)
+    ? deathCheck(state, executionTarget.id, "ejecucion") : null;
   const hasAbilities = state.players.some((p) => p.role === "virgen" || p.role === "mayordomo") || holdersOf(state, "cazador").length > 0;
 
   useEffect(() => {
@@ -76,8 +88,8 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [!!exec, executedToday?.id, state.players, abilityPick, gameEnded]);
 
-  const execute = (id) => {
-    dispatch({ type: "EXECUTE", id });
+  const execute = (id, effect) => {
+    dispatch({ type: "EXECUTE", id, effect });
     setExec(null);
   };
 
@@ -97,6 +109,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
               <p className="text-lg font-bold">
                 💀 {executedToday.name} fue ejecutado <span className="font-normal">({roleName(executedToday.role)})</span>
               </p>
+              {bmr && executionOutcomeText(state.lastExecution?.effect) && <Alert tone="info">{executionOutcomeText(state.lastExecution.effect)}</Alert>}
               <Button size="sm" variant="secondary" onClick={() => dispatch({ type: "UNDO_EXECUTION" })}>
                 <Undo2 /> Deshacer ejecución
               </Button>
@@ -109,10 +122,13 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
             <>
               <p className="text-sm font-semibold">Tocá en la ronda a quién ejecutar.</p>
               <PlayerSelect state={state} label="Quién ejecutar" value={exec.target} onChange={(target) => setExec({ target })} placeholder="— elegir jugador —" showRole showRoleIcon deadIconFirst />
+              {executionCheck && executionCheck.verdict !== "dies" && <Alert tone={executionCheck.verdict === "maybe" ? "warning" : "info"}>{executionCheck.reason}</Alert>}
               <div className="flex gap-2">
-                <Button variant="pink" className="flex-1" disabled={!exec.target} onClick={() => execute(exec.target)}>
+                <Button variant="pink" className="flex-1" disabled={!exec.target} onClick={() => execute(exec.target, executionCheck?.effect)}>
                   <Gavel /> {exec.target ? `Ejecutar a ${byId(state, exec.target)?.name}` : "Elegí un jugador"}
                 </Button>
+                {executionCheck?.verdict === "maybe" && <Button variant="secondary" onClick={() => execute(exec.target, "none")}>{ROLES.pacifist.icon} Sobrevive</Button>}
+                {executionCheck?.verdict === "survives" && <Button variant="secondary" onClick={() => execute(exec.target, "kill")}>Forzar: muere</Button>}
                 <Button variant="secondary" onClick={() => setExec(null)}>
                   <X /> Cancelar
                 </Button>
@@ -142,6 +158,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
           <Button size="sm" variant="secondary" disabled={gameEnded} onClick={() => setShowAbilities(true)}>Habilidades de día</Button>
         </div>
       )}
+      {bmr && <BmrDayCards />}
 
       <div className="flex gap-2">
         <Button variant="secondary" disabled={gameEnded} onClick={() => (setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "RESUME_NIGHT" }))} title="Volver a la noche anterior">

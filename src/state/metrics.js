@@ -2,11 +2,13 @@
 import { ROLES, TEAMS } from "../data/roles.js";
 import { SCRIPTS } from "../data/scripts.js";
 import { isGood, FIRST_NIGHT, OTHER_NIGHTS } from "./logic.js";
+import { BMR_FIRST_NIGHT, BMR_OTHER_NIGHTS } from "../data/rolesBMR.js";
 import { CSV_BOM, toCsv } from "../lib/csv.js";
 
 const scriptOf = (state) => state.scriptId;
 const causeLabel = (cause) => ({ ejecucion: "ejecutado", demonio: "asesinado por el Demonio", cazador: "abatido por el Cazador", virgen: "ejecutado por la habilidad de la Virgen", starpass: "se mató a sí mismo (Diablillo)", manual: "marcado manualmente como muerto" })[cause] ?? cause ?? "";
-const wokeTonight = () => [];
+const wokeTonight = (state, n, id) => Object.entries(state.nights?.[n]?.woke ?? {})
+  .filter(([, players]) => players.includes(id)).map(([step]) => step);
 
 /** v2: suma muertes (con las de quien resucitó), cambios de rol, acciones de la noche, eventos y preparación. */
 export const RECORD_VERSION = 2;
@@ -54,7 +56,9 @@ const PROTECT_STEPS = new Set(["monje", "innkeeper", "devilsadvocate"]);
  * y qué rol tenía cada elegido en ese momento; ver noteStep en el store).
  */
 function collectNightActions(state, seatOf) {
-  const script = { firstNight: FIRST_NIGHT, otherNights: OTHER_NIGHTS };
+  const script = state.scriptId === "bad-moon-rising"
+    ? { firstNight: BMR_FIRST_NIGHT, otherNights: BMR_OTHER_NIGHTS }
+    : { firstNight: FIRST_NIGHT, otherNights: OTHER_NIGHTS };
   const byId = (id) => state.players.find((p) => p.id === id);
   const nameOf = (id) => byId(id)?.name ?? "?";
   const roleLabel = (r) => ROLES[r]?.name ?? r ?? "";
@@ -70,20 +74,21 @@ function collectNightActions(state, seatOf) {
     const meta = night.meta ?? {};
     const order = n === 1 ? script.firstNight : script.otherNights;
     const stepIds = Object.keys(data)
-      .filter((id) => !id.startsWith("_") && ROLES[id])
+      .filter((id) => ROLES[id] || (state.scriptId === "bad-moon-rising" && id.startsWith("_lunatic_")))
       .sort((a, b) => order.indexOf(a) - order.indexOf(b));
 
     for (const stepId of stepIds) {
+      const recordedStep = stepId.startsWith("_lunatic_") ? "lunatic" : stepId;
       const d = data[stepId] ?? {};
       const m = meta[stepId] ?? {};
       if (["lavandera", "bibliotecario", "investigador"].includes(stepId) && !meta[stepId]) continue;
       // Partidas empezadas antes de que se guardara quién actuó: quien tiene (o cree tener) el rol.
-      const holder = state.players.find((p) => p.role === stepId || (p.role === "borracho" && p.drunkAs === stepId));
+      const holder = state.players.find((p) => p.role === recordedStep || (p.role === "borracho" && p.drunkAs === recordedStep));
       const actor = m.by?.[0] ?? (holder ? { id: holder.id, role: holder.role } : null);
       const base = {
         night: n,
         order: order.indexOf(stepId) + 1,
-        step: stepId,
+        step: recordedStep,
         actor: seatOf(actor?.id),
         actorRole: actor?.role ?? null,
         sober: typeof d.sober === "boolean" ? d.sober : null,
@@ -128,7 +133,7 @@ function collectNightActions(state, seatOf) {
         const res = d[`res_${k}`];
         let result = res ? (EFFECT_RESULT[res.effect] ?? res.effect) : "";
         let detail = "";
-        switch (stepId) {
+        switch (recordedStep) {
           case "diablillo":
             if (d.newDemon && id === actor?.id) {
               result = "pase del Demonio";
@@ -210,6 +215,7 @@ function collectNightActions(state, seatOf) {
 
       // Elecciones que no son un jugador.
       if (stepId === "po" && d.mode === "none") add("nadie", null, { result: "no elige (la próxima elige a 3)" });
+      if (stepId === "_lunatic_po" && d.mode === "none") add("nadie", null, { result: "no elige (Lunático)" });
       if (stepId === "shabaloth" && d.regurgitated) add("regurgita", d.regurgitated, { result: "revive" });
       if (stepId === "courtier" && d.used && d.role) {
         const t = state.players.find((p) => p.role === d.role);
@@ -264,7 +270,7 @@ export function gameRecord(state) {
   // Todas las muertes, también las de quien después resucitó y la «muerte» del Zombuul.
   const deaths = Array.isArray(state.deathEvents) ? state.deathEvents.map((d) => ({
     seat: seatOf(d.playerId), night: d.phase === "noche", n: d.round, cause: d.causeCode,
-    role: d.roleId, good: d.alignment ? d.alignment === "bien" : null, at: d.recordedAt ?? null, fake: false, revived: d.revived ?? null,
+    role: d.roleId, good: d.alignment ? d.alignment === "bien" : null, at: d.recordedAt ?? null, fake: !!d.fake, revived: d.revived ?? null,
   })).filter((d) => d.seat) : state.players
     .flatMap((p, i) =>
       [...(p.pastDeaths ?? []), !p.alive && p.death ? p.death : null].filter(Boolean).map((d) => ({
@@ -326,8 +332,12 @@ export function gameRecord(state) {
 
 export function demonAttackCounts(g) {
   const resolved = new Set(["muere", "no muere", "redirigido", "pase del Demonio"]);
-  const attacks = (g.nightActions ?? []).filter((a) => a.step === "diablillo" && a.slot === "target" && resolved.has(a.result));
-  return { total: attacks.length, withDeath: attacks.filter((a) => a.result !== "no muere").length };
+  const attacks = (g.nightActions ?? []).filter((a) => {
+    if (!DEMON_STEPS.has(a.step)) return false;
+    if (a.step === "pukka") return a.slot === "prev" && resolved.has(a.result);
+    return ["target", "p1", "p2", "p3"].includes(a.slot) && resolved.has(a.result);
+  });
+  return { total: attacks.length, withDeath: attacks.filter((a) => ["muere", "«muere» (Zombuul)", "redirigido", "pase del Demonio"].includes(a.result)).length };
 }
 
 /** Muertes del registro; en los v1 se deducen de los jugadores (sin hora ni resurrecciones). */

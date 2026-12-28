@@ -1,4 +1,5 @@
-// Roles de Roles.pdf (Trouble Brewing, versión del grupo). No hay roles extra.
+// Roles de Trouble Brewing y Bad Moon Rising.
+import { BMR_ROLES } from "./rolesBMR.js";
 
 export const TEAM_COLORS = {
   civil: "rgb(113, 113, 255)",
@@ -189,6 +190,7 @@ El Mayordomo nunca está obligado a votar, pero depende de su Amo para poder hac
     icon: "😈",
     ability: "Cada noche (salvo la 1er noche) elige a un jugador: ese jugador muere inmediatamente. Si el Diablillo se mata a sí mismo de esta manera, inmediatamente un MINION al azar se convierte en el nuevo Diablillo (el MINION perderá su rol de MINION y tomará rol de Diablillo).",
   },
+  ...BMR_ROLES,
 };
 
 export const ROLE_IDS = Object.keys(ROLES);
@@ -214,14 +216,26 @@ export const MIN_PLAYERS = 5;
 export const MAX_PLAYERS = 20;
 
 /** Cantidades esperadas por equipo. Con Barón: +2 forasteros, −2 civiles. */
-export function distribution(count, withBaron = false) {
+export function distribution(count, withBaron = false, godfatherShift = 0) {
   if (count < MIN_PLAYERS) return null;
   let row = TABLE[Math.min(count, 15)];
   let [civil, forastero, minion, demonio] = row;
   if (count > 15) civil += count - 15; // fuera de tabla: los extra van como civiles
-  if (withBaron) {
-    civil -= 2;
-    forastero += 2;
-  }
+  const outsiderShift = (withBaron ? 2 : 0) + Math.max(-forastero - (withBaron ? 2 : 0), godfatherShift);
+  civil -= outsiderShift;
+  forastero += outsiderShift;
   return { civil, forastero, minion, demonio };
+}
+
+/** El Padrino permite sumar o restar un Forastero en la bolsa. */
+export function distributionsFor(count, bag = []) {
+  const baron = bag.includes("baron");
+  if (!bag.includes("godfather")) return [distribution(count, baron)];
+  return [-1, 1].map((shift) => distribution(count, baron, shift))
+    .filter((candidate) => candidate.civil >= 0 && candidate.forastero >= 0);
+}
+
+/** Cantidad de Forasteros con la elección del Padrino, con mínimo cero. */
+export function godfatherDistribution(count, shift) {
+  return distribution(count, false, shift === -1 ? -1 : shift === 1 ? 1 : 0);
 }
