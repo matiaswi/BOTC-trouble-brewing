@@ -1,9 +1,8 @@
 
 
-- Que no se permita avanzar en la fase de noche hasta que se haya seleccionado al o a los jugadores que deben seleccionarse.
-- Ver cómo se lista el rebote del Alcalde
-- Que los gráficos (barras) del recuadro "Duración por fase" en Estadísticas lleven la cuenta en segundos.  
+- Que no se permita avanzar en la fase de noche hasta que se haya seleccionado al o a los jugadores que deben seleccionarse.  
 - Para cruzar jugadores, usá partida_id + asiento; el nombre por sí solo no es una clave única.
+
 
 SIGUIENTES PASO:
 - Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.

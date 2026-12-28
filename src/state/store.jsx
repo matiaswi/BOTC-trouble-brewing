@@ -687,7 +687,10 @@ function reduceState(state, action) {
         if (action.roleId === "borracho") s.drunkToken = null;
         if (action.roleId === "lunatic") s.lunaticRole = null;
         if (action.roleId === "godfather") s.godfatherShift = null;
-      } else s.bag.push(action.roleId);
+      } else {
+        s.bag.push(action.roleId);
+        if (action.roleId === s.drunkToken) s.drunkToken = null;
+      }
       return s;
     }
 

@@ -43,6 +43,9 @@ function bagDistribution(state) {
   return { counts, dist: match ?? possible[0], matches: !!match };
 }
 const hasOutsiders = (bag) => bag.some((role) => ROLES[role]?.team === "forastero");
+const validDrunkToken = (state) => ROLES[state.drunkToken]?.team === "civil" &&
+  scriptRoles(state.scriptId).includes(state.drunkToken) && !state.bag.includes(state.drunkToken)
+  ? state.drunkToken : null;
 const hasPingRole = (state, id) => state.bag.includes(id) ||
   (state.bag.includes("borracho") && state.drunkToken === id);
 const setupRoleName = (state, role) => role === "borracho" && ROLES[state.drunkToken]
@@ -65,7 +68,7 @@ export default function SetupRoles({ settings, onNewGame }) {
   const set = (key, value) => dispatch({ type: "SET", key, value });
   const n = state.players.length;
   const needsDrunkToken = state.bag.includes("borracho") &&
-    (!state.drunkToken || state.bag.includes(state.drunkToken));
+    !validDrunkToken(state);
   const needsLunaticRole = state.bag.includes("lunatic") &&
     (ROLES[state.lunaticRole]?.team !== "demonio" || !scriptRoles(state.scriptId).includes(state.lunaticRole));
   const needsGodfatherShift = state.bag.includes("godfather") &&
@@ -196,6 +199,7 @@ function BagStep({ canProceed, navigation }) {
   const { counts, dist, matches: ok } = bagDistribution(state);
   const needsDrunkToken = state.bag.includes("borracho") && (!state.drunkToken || state.bag.includes(state.drunkToken));
   const civilsNotInBag = teamRoles("civil").filter((r) => !state.bag.includes(r));
+  const drunkSelection = validDrunkToken(state);
   const demons = teamRoles("demonio");
 
   const randomBag = () => {
@@ -217,11 +221,11 @@ function BagStep({ canProceed, navigation }) {
     <SetupCatalog navigation={navigation} scriptCard={
       <Card className="self-start">
         <CardHeader className="py-[4px]">
-          <CardTitle className="text-center text-2xl">Script</CardTitle>
+          <CardTitle className="text-center text-[18px]">Script</CardTitle>
         </CardHeader>
         <CardContent className="grid grid-cols-1 gap-2 py-[5px] sm:grid-cols-3">
           {SCRIPTS.map(({ id, name, enabled }) => (
-            <Button key={id} variant="secondary" className={`h-auto min-h-10 w-full min-w-0 whitespace-normal px-2 border shadow-none ${selectedScript === id ? "border-ink/60 bg-[#c8cbd1] text-[#24242a]" : "border-ink/30"}`} disabled={!enabled} aria-pressed={selectedScript === id} onClick={() => dispatch({ type: "SELECT_SCRIPT", id })}>
+            <Button key={id} variant="secondary" className={`h-auto min-h-8 w-full min-w-0 whitespace-normal px-2 py-1 text-xs border shadow-none ${selectedScript === id ? "border-ink/60 bg-[#c8cbd1] text-[#24242a]" : "border-ink/30"}`} disabled={!enabled} aria-pressed={selectedScript === id} onClick={() => dispatch({ type: "SELECT_SCRIPT", id })}>
               {name}
             </Button>
           ))}
@@ -250,7 +254,7 @@ function BagStep({ canProceed, navigation }) {
             roles={(selectedScript === "bad-moon-rising" ? [...BMR_SETUP_CIVILS, ...SETUP_ROLES.filter((r) => !BMR_SETUP_CIVILS.includes(r))] : SETUP_ROLES).filter((r) => available.includes(r))}
             isActive={(r) => state.bag.includes(r)}
             onPick={(r) => dispatch({ type: "BAG_TOGGLE", roleId: r })}
-            subFor={(r) => r === "borracho" && state.drunkToken ? `como ${ROLES[state.drunkToken].name}`
+            subFor={(r) => r === "borracho" && drunkSelection ? `como ${ROLES[drunkSelection].name}`
               : r === "lunatic" && state.lunaticRole ? `como ${ROLES[state.lunaticRole].name}` : null}
           />
         </CardContent>
@@ -309,7 +313,7 @@ function BagStep({ canProceed, navigation }) {
               <RoleSelect
                 label="Civil que cree ser el Borracho"
                 roles={civilsNotInBag}
-                value={state.drunkToken}
+                value={drunkSelection}
                 onChange={(v) => dispatch({ type: "SET", key: "drunkToken", value: v })}
                 className="flex-1"
               />

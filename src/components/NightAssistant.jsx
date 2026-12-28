@@ -969,7 +969,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       {target?.role === "alcalde" && target.alive && !target.poisoned && !imp.poisoned && !protectedByMonk && (
         <>
         <div className="flex items-center gap-2">
-          <PlayerSelect state={state} label="Redirigir a" value={redirect} onChange={setRedirect} filter={(p) => p.id !== target.id} placeholder="— redirigir a —" className="flex-1 bg-pink text-black shadow-brutal" selectClassName={cn("h-11 bg-pink text-sm font-semibold text-black", !redirect && "font-bold")} showRole showRoleIcon deadIconFirst />
+          <PlayerSelect state={state} label="Redirigir a" value={redirect} onChange={setRedirect} filter={(p) => p.id !== target.id} placeholder="— redirigir a —" className="flex-1 bg-pink text-black shadow-brutal" selectClassName={cn("h-11 bg-pink text-sm font-semibold text-black", !redirect && "font-bold")} showRole showRoleIcon deadIconFirst roleFirst />
           {!redirectedToSelf && <Button variant="pink" size="sm" disabled={!redirect} onClick={() => {
             if (!redirected) return;
             resolve(redirectBlockReason ? null : redirect, redirectBlockReason

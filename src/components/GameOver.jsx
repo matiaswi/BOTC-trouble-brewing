@@ -296,8 +296,8 @@ function PhaseDurations({ record }) {
                   </span>
                   <span className="block h-3">
                     <span
-                      className="block h-3 rounded-r-[4px]"
-                      style={{ width: `${max ? (ph.ms / max) * 100 : 0}%`, minWidth: ph.ms ? 2 : 0, backgroundColor: "var(--chart-1)" }}
+                      className="block h-3 rounded-r-[4px] bg-blue"
+                      style={{ width: `${max ? (ph.ms / max) * 100 : 0}%`, minWidth: ph.ms ? 2 : 0 }}
                     />
                   </span>
                   <span className="text-right tabular-nums">{shortMinutes(ph.ms)}</span>
