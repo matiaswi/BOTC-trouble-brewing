@@ -248,6 +248,27 @@ test("el Matón cambia de alineación y emborracha al primero que lo elige", () 
   assert.equal(isImpaired(state.players[0], state), false);
 });
 
+test("la selección provisional del Matón no se activa hasta salir del paso nocturno", () => {
+  let state = game(["po", "godfather", "goon", "sailor", "chambermaid", "gossip", "fool", "grandmother"]);
+  const sailorIndex = nightSteps(state, 1).findIndex((step) => step.id === "sailor");
+  state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex, stepId: "sailor" });
+  state = reducer(state, { type: "NIGHT_BEGIN_ACTION", stepId: "sailor", actorId: "p4", targetId: "p3", slot: "target" });
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p3" } });
+  assert.equal(state.nights[1].goon, undefined);
+  assert.equal(isImpaired(state.players[3], state), false);
+
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p5" } });
+  state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: nightSteps(state, 1)[sailorIndex + 1].id });
+  assert.equal(state.nights[1].goon, undefined);
+  assert.equal(isImpaired(state.players[3], state), false);
+
+  state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex, stepId: "sailor" });
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p3" } });
+  state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: nightSteps(state, 1)[sailorIndex + 1].id });
+  assert.equal(state.nights[1].goon.stepId, "sailor");
+  assert.equal(isImpaired(state.players[3], state), true);
+});
+
 test("revivir crea una nueva instancia y programa la información de primera noche", () => {
   let state = game(["po", "godfather", "grandmother", "sailor", "chambermaid", "gossip", "goon", "fool"], { grandchildRole: "sailor" });
   const firstInstance = state.players[2].roleInstance;
@@ -304,7 +325,7 @@ for (const demon of ["zombuul", "pukka", "shabaloth", "po"]) {
     assert.equal(step?.active, true);
     if (demon === "pukka") {
       state = reducer(state, { type: "PUKKA_POISON", targetId: "p4" });
-      state = reducer(state, { type: "NIGHT_DATA", stepId: demon, patch: { target: "p4" } });
+      state = reducer(state, { type: "NIGHT_DATA", stepId: demon, patch: { target: "p5" } });
       state = reducer(state, { type: "RESOLVE_DEATH", id: "p3", cause: "demonio", effect: "kill", stepId: demon, key: "prev", after: { unpoison: "p3" } });
     } else {
       for (const [key, targetId] of demon === "shabaloth" ? [["p1", "p3"], ["p2", "p4"]] : [["target", "p3"]]) {

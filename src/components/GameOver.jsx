@@ -24,8 +24,8 @@ import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
 
 const teamStyle = (team) => ({ backgroundColor: TEAMS[team].color, color: "#171717" });
 
-// Bien y Mal se pintan con el color de civiles y de demonios.
-const sideTeam = (good) => (good ? "civil" : "demonio");
+// Bien y Mal se pintan con los colores definidos para cada equipo.
+const sideTeam = (good) => (good ? "civil" : "minion");
 const sideLabel = (good) => (good ? "Bien" : "Mal");
 
 /** Pantalla del final: resultado, métricas, exportación a CSV y nueva partida. */

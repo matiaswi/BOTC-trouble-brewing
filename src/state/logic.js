@@ -28,8 +28,7 @@ export function drunkSources(p, state, depth = 0) {
   return sources;
 }
 export const isDrunk = (p, state) => drunkSources(p, state).length > 0;
-/** Borracho o envenenado: la habilidad no funciona y la info puede ser falsa. */
-export const isImpaired = (p, state, depth = 0) => {
+export const isPoisoned = (p, state, depth = 0) => {
   if (!p) return false;
   let poisoned = !!p.poisoned;
   if (poisoned && p.poisonedBy && state && depth < 3) {
@@ -37,8 +36,21 @@ export const isImpaired = (p, state, depth = 0) => {
     poisoned = !!source && isAliveReally(source) && source.role === "pukka" &&
       source.roleInstance === p.poisonedBy.instance && !isImpaired(source, state, depth + 1);
   }
-  return poisoned || drunkSources(p, state, depth).length > 0;
+  return poisoned;
 };
+/** Borracho o envenenado: la habilidad no funciona y la info puede ser falsa. */
+export const isImpaired = (p, state, depth = 0) =>
+  !!p && (isPoisoned(p, state, depth) || drunkSources(p, state, depth).length > 0);
+
+/** Estado efectivo al actuar. El rol Borracho se distingue de la embriaguez causada por una habilidad. */
+export function actorStatus(p, state) {
+  if (!p) return null;
+  const roleDrunk = p.role === "borracho";
+  const sources = drunkSources(p, state);
+  const poisoned = isPoisoned(p, state);
+  const drunk = (roleDrunk ? sources.slice(1) : sources).length > 0;
+  return { poisoned, drunk, roleDrunk, sober: !poisoned && !drunk && !roleDrunk };
+}
 export const impairedLabel = (p, state) => {
   const drunk = isDrunk(p, state);
   return drunk && p.poisoned ? "borracho y envenenado" : drunk ? "borracho" : p?.poisoned ? "envenenado" : "sobrio";
@@ -533,7 +545,7 @@ export function nightSteps(state, n) {
     
     if (id === "_minion_bluffs") {
       const minions = state.players.filter((p) => teamOf(p) === "minion");
-      if (!minions.length || (!inPlay(state, "buchon") && !minions.some((p) => minionBluffsFor(state, p.role).length))) continue;
+      if (!minions.length || !inPlay(state, "buchon")) continue;
 
       steps.push({
         id,

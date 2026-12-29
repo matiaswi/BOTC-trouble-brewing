@@ -428,7 +428,7 @@ function ChambermaidStep({ state, d, patch, sp, onShow, holder, n }) {
               </li>
             ))}
           </ul>
-          <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b>{real}</b></p>
+          <p className="self-center border border-ink bg-pink px-2 py-1 text-center text-base text-on-bright"><b>Resultado calculado:</b> <b>{real}</b></p>
           <CalculatedChoice stepId="chambermaid" actorId={holder.id} />
           {value != null && <ShowButton onShow={onShow} content={{ title: "Se despertaron", big: String(value), lines: [] }} label="Mostrar" />}
           <p className="text-xs text-ink-muted">No cuentan la info de Minions/Demonio ni el Demonio despertado por el Exorcista.</p>
@@ -715,7 +715,7 @@ function DemonStep({ step, state, d, sp, onShow, holder, n }) {
               <Alert tone="warning">🔥 No eligió a nadie: la próxima noche elige a 3.</Alert>
             ) : (
               !d.target && (
-                <Button variant="secondary" onClick={() => dispatch({ type: "PO_ACT", mode: "none" })}>
+                <Button variant="secondary" onClick={() => dispatch({ type: "NIGHT_DATA", stepId: "po", patch: { mode: "none" } })}>
                   🙅 No elige a nadie
                 </Button>
               )

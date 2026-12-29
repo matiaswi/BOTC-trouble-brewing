@@ -96,8 +96,7 @@ export default function SetupRoles({ settings, onNewGame }) {
   if (hasFT && !validRedHerring) missing.push("el falso positivo de la Adivina");
   if (state.bag.includes("grandmother") && !validGrandchild) missing.push("el nieto de la Abuela");
   if (!validBluffs(state.demonBluffs)) missing.push("los 3 roles para el Demonio");
-  const hasMinionBluffs = minionRoles.some((r) => minionBluffsFor(state, r).length > 0);
-  if ((hasBuchon || hasMinionBluffs) && (state.minionBluffMode === "individual"
+  if (hasBuchon && (state.minionBluffMode === "individual"
     ? minionRoles.some((r) => !validBluffs(state.minionBluffsByRole?.[r]))
     : !validBluffs(state.minionBluffs))) missing.push("los 3 bluffs de cada Minion");
   for (const [id, team] of Object.entries(PING_TEAMS)) {
@@ -613,13 +612,11 @@ function ExtrasStep({ canAssign }) {
     <div className="grid gap-6 lg:grid-cols-2">
       <div className="flex flex-col gap-4">
         {bluffEditor("demonBluffs", "😈 Bluffs para el Demonio", "3 roles del equipo del Bien que NO están en juego.", "pink")}
-        {minionRoles.length > 0 && (
+        {hasBuchon && minionRoles.length > 0 && (
           <Card tone="pink">
             <CardHeader>
-              <CardTitle>🗣️ Bluffs para los Minions{hasBuchon ? " (efecto del Buchón)" : ""}</CardTitle>
-              <CardDescription>{hasBuchon
-                ? "Elegí los 3 roles del Bien que recibirá cada Minion la primera noche."
-                : "Opcional. Si vas a mostrar bluffs a los Minions, elegí los 3 roles que recibirá cada uno."}</CardDescription>
+              <CardTitle>🗣️ Bluffs para los Minions (efecto del Buchón)</CardTitle>
+              <CardDescription>Elegí los 3 roles del Bien que recibirá cada Minion la primera noche.</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col gap-3">
               <div className="flex flex-wrap gap-2">

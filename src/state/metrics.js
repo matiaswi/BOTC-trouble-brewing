@@ -16,7 +16,6 @@ const wokeTonight = (state, n, id) => Object.entries(state.nights?.[n]?.woke ?? 
 export const RECORD_VERSION = 2;
 
 const teamOfRole = (roleId) => (roleId ? (ROLES[roleId]?.team ?? null) : null);
-const goodOfRole = (roleId) => (teamOfRole(roleId) ? TEAMS[teamOfRole(roleId)].good : null);
 const isDemonRole = (roleId) => teamOfRole(roleId) === "demonio";
 
 /** Orden cronológico de las fases: Noche 1 < Día 1 < Noche 2 < … */
@@ -24,10 +23,28 @@ export const phaseOrder = (night, n) => n * 2 - (night ? 1 : 0);
 export const phaseName = (night, n) => `${night ? "Noche" : "Día"} ${n}`;
 
 /** Duración de cada fase a partir de cuándo empezó cada una; la última dura hasta el final de la partida. */
-function phaseDurations(phaseLog = [], endedAt) {
+function snapshotRows(snapshot = {}, seatOf = () => null) {
+  return Object.entries(snapshot ?? {}).map(([id, status]) => ({ seat: seatOf(id), ...status }))
+    .filter((entry) => entry.seat != null);
+}
+
+function phaseDurations(phaseLog = [], endedAt, seatOf = () => null, nights = {}) {
   return phaseLog.map((ph, i) => {
     const end = phaseLog[i + 1]?.at ?? endedAt;
-    return { night: ph.n, n: ph.n, at: ph.at ?? null, aliveAtEnd: ph.aliveAtEnd ?? null, ms: end && ph.at ? Math.max(0, end - ph.at) : null };
+    const statusChecks = ph.night
+      ? Object.entries(nights?.[ph.n]?.statusChecks ?? {}).flatMap(([stepId, holders]) =>
+        Object.entries(holders ?? {}).map(([id, status]) => ({ stepId, seat: seatOf(id), ...status })).filter((entry) => entry.seat != null))
+      : [];
+    return {
+      night: ph.night, n: ph.n, at: ph.at ?? null,
+      aliveAtStart: ph.aliveAtStart ?? null,
+      aliveAtStartSeats: Array.isArray(ph.aliveAtStartIds) ? ph.aliveAtStartIds.map(seatOf).filter(Boolean) : null,
+      aliveAtEnd: ph.aliveAtEnd ?? null,
+      statusAtStart: snapshotRows(ph.statusAtStart, seatOf),
+      statusAtEnd: snapshotRows(ph.statusAtEnd, seatOf),
+      statusChecks,
+      ms: end && ph.at ? Math.max(0, end - ph.at) : null,
+    };
   });
 }
 
@@ -102,7 +119,9 @@ function collectNightActions(state, seatOf) {
           const choice = night.infoChoices?.[stepId]?.[info.id];
           rows.push({
             night: n, order: order.indexOf(stepId) + 1, step: stepId,
-            actor: seatOf(info.id), actorRole: info.role, sober: info.sober,
+            actionId: info.actionId ?? night.actionIds?.[stepId]?.[info.id] ?? null,
+            actor: seatOf(info.id), actorRole: info.role, actorAlignment: info.alignment ?? choice?.alignment ?? null,
+            sober: info.sober, status: info.status ?? choice?.status,
             slot: "información", target: null, targetRole: null, targetAlive: null,
             result: choice ? "información mostrada" : "",
             detail: choice ? `se le mostró el número: ${choice.value}` : "",
@@ -123,12 +142,25 @@ function collectNightActions(state, seatOf) {
         night: n,
         order: order.indexOf(stepId) + 1,
         step: recordedStep,
+        actionId: night.actionIds?.[stepId]?.[actor?.id] ?? null,
         actor: seatOf(actor?.id),
         actorRole: actor?.role ?? null,
+        actorAlignment: actor?.alignment ?? night.infoChoices?.[recordedStep]?.[actor?.id]?.alignment ?? null,
         sober: typeof d.sober === "boolean" ? d.sober : null,
+        status: actor?.status ?? night.infoChoices?.[recordedStep]?.[actor?.id]?.status ?? null,
       };
+      const snapshotFields = (snapshot) => ({
+        actor: seatOf(snapshot.actor.id), actorRole: snapshot.actor.role,
+        actorAlignment: snapshot.actor.alignment, sober: snapshot.actor.status.sober,
+        status: snapshot.actor.status,
+        targetRole: snapshot.target.role, targetAlignment: snapshot.target.alignment,
+        targetAlive: snapshot.target.alive, at: snapshot.target.at,
+      });
       const add = (slot, id, extra = {}) => {
-        const pick = m.picks?.[slot];
+        const pick = slot === "regurgita" ? night.specialTargets?.regurgita
+          : slot === "personaje" ? night.specialTargets?.personaje
+            : slot === "prev" && stepId === "pukka" ? state.nights?.[n - 1]?.meta?.pukka?.picks?.target
+              : m.picks?.[slot];
         let { result = "", detail = "" } = extra;
         const choice = ["adivina", "chambermaid"].includes(recordedStep) ? night.infoChoices?.[recordedStep]?.[actor?.id] : null;
         const reveal = night.revealOptions?.[stepId];
@@ -141,9 +173,14 @@ function collectNightActions(state, seatOf) {
         }
         rows.push({
           ...base,
+          actionId: slot === "regurgita" ? night.actionIds?.["shabaloth:regurgita"]?.[actor?.id] ?? null
+            : slot === "prev" && stepId === "pukka"
+              ? Object.values(state.nights?.[n - 1]?.actionIds?.pukka ?? {})[0] ?? null
+              : base.actionId,
           slot,
           target: seatOf(id),
           targetRole: id ? (pick?.role ?? byId(id)?.role ?? null) : null,
+          targetAlignment: pick?.alignment ?? null,
           targetAlive: pick ? pick.alive : null,
           result: "",
           detail: "",
@@ -170,6 +207,7 @@ function collectNightActions(state, seatOf) {
         .sort((a, b) => keyRank(a) - keyRank(b));
 
       for (const k of keys) {
+        if (stepId === "pukka" && k === "prev" && night.pukkaResolution) continue;
         if (cancelled(k)) {
           add(k, m.picks[k].id, { result: "sin efecto", detail: "efecto cancelado" });
           continue;
@@ -247,14 +285,33 @@ function collectNightActions(state, seatOf) {
           default:
             break;
         }
-        add(k, id, { result, detail });
+        if (stepId === "pukka" && k === "target" && d.pukkaChoice) {
+          add(k, d.pukkaChoice.target.id, { ...snapshotFields(d.pukkaChoice), result: d.pukkaChoice.result, detail: "" });
+        } else {
+          add(k, id, { result, detail });
+        }
+      }
+
+      if (stepId === "pukka" && d.pukkaChoice && !keys.includes("target")) {
+        add("target", d.pukkaChoice.target.id, {
+          ...snapshotFields(d.pukkaChoice), result: d.pukkaChoice.result,
+        });
+      }
+
+      if (stepId === "pukka" && night.pukkaResolution) {
+        const resolution = night.pukkaResolution;
+        add("prev", resolution.target.id, {
+          ...snapshotFields(resolution), actionId: resolution.actionId,
+          result: resolution.effect === "blocked" ? "no muere" : (EFFECT_RESULT[resolution.effect] ?? resolution.effect),
+          detail: resolution.effect === "blocked" ? "Pukka borracho o envenenado" : "envenenado la noche anterior",
+        });
       }
 
       if (stepId === "sepulturero" && m.executed) {
         const shownRole = (!d.shownFor || d.shownFor === m.executed.id ? d.shownRole : null) ??
           (d.sober === true && !["espia", "recluso"].includes(m.executed.role) ? m.executed.role : null);
         add("ejecutado", m.executed.id, {
-          targetRole: m.executed.role, targetAlive: m.executed.alive,
+          targetRole: m.executed.role, targetAlive: m.executed.alive, targetAlignment: m.executed.alignment ?? null,
           detail: shownRole ? `se le mostró el rol: ${roleLabel(shownRole)}` : "",
           at: m.executed.at,
         });
@@ -265,8 +322,14 @@ function collectNightActions(state, seatOf) {
       if (stepId === "_lunatic_po" && d.mode === "none") add("nadie", null, { result: "no elige (Lunático)" });
       if (stepId === "shabaloth" && d.regurgitated) add("regurgita", d.regurgitated, { result: "revive" });
       if (stepId === "courtier" && d.used && d.role) {
-        const t = state.players.find((p) => p.role === d.role);
-        add("personaje", t?.id ?? null, { targetRole: d.role, result: t ? "" : "no está en juego", detail: `eligió el rol: ${roleLabel(d.role)}` });
+        // Nunca buscar al titular actual del rol para reconstruir una elección pasada.
+        const snapshot = d.courtierSnapshot;
+        const target = snapshot?.target ?? (snapshot ? null : night.specialTargets?.personaje ?? null);
+        add("personaje", target?.id ?? null, {
+          targetRole: snapshot?.role ?? d.role,
+          result: snapshot?.result ?? "",
+          detail: `eligió el rol: ${roleLabel(snapshot?.role ?? d.role)}`,
+        });
       }
     }
   }
@@ -286,12 +349,12 @@ export function gameRecord(state) {
   const winner = state.result?.team ?? null;
   const script = scriptOf(state);
   const executions = state.executions ?? [];
-  const phases = phaseDurations(state.phaseLog, state.endedAt);
-  const sum = (night) => phases.filter((p) => p.night === night && p.ms != null).reduce((t, p) => t + p.ms, 0);
   const seatOf = (id) => {
     const i = id ? state.players.findIndex((p) => p.id === id) : -1;
     return i >= 0 ? i + 1 : null;
   };
+  const phases = phaseDurations(state.phaseLog, state.endedAt, seatOf, state.nights);
+  const sum = (night) => phases.filter((p) => p.night === night && p.ms != null).reduce((t, p) => t + p.ms, 0);
 
   const players = state.players.map((p, i) => {
     // Partidas empezadas antes de que existieran las métricas: el rol inicial se deduce.
@@ -305,7 +368,7 @@ export function gameRecord(state) {
       startRole,
       finalRole: p.role,
       believedRole: p.startDrunkAs ?? p.drunkAs ?? null, // Borracho y Lunático: el rol que creían tener
-      startGood: p.startAlignment ? p.startAlignment === "bien" : goodOfRole(startRole),
+      startGood: p.startAlignment === "bien" ? true : p.startAlignment === "mal" ? false : null,
       finalGood,
       won: winner && finalGood != null ? finalGood === (winner === "bien") : null,
       alive,
@@ -364,7 +427,8 @@ export function gameRecord(state) {
       demonBluffs: (state.demonBluffs ?? []).filter(Boolean),
       minionBluffs: (state.minionBluffs ?? []).filter(Boolean),
       minionRecipients: players.filter((p) => teamOfRole(p.startRole) === "minion")
-        .map((p) => ({ seat: p.seat, role: p.startRole, bluffs: minionBluffsFor(state, p.startRole) })),
+        .map((p) => ({ seat: p.seat, role: p.startRole, bluffs: state.players.some((player) => player.startRole === "buchon")
+          ? minionBluffsFor(state, p.startRole) : [] })),
     },
     executions: executions.map((e) => ({
       day: e.day, seat: seatOf(e.id), effect: e.effect, role: e.role ?? null, roleType: e.roleType ?? null,
@@ -379,6 +443,16 @@ export function gameRecord(state) {
       fromRole: c.fromRole, toRole: c.toRole,
       fromAlignment: c.fromAlignment, toAlignment: c.toAlignment, cause: c.cause,
     })).filter((c) => c.seat),
+    statusChanges: (state.statusEvents ?? []).map((event) => ({
+      order: event.order, statusId: event.statusId, seat: seatOf(event.playerId), playerName: event.playerName,
+      role: event.role, alignment: event.alignment, type: event.type,
+      event: ["aplicado", "aplicación"].includes(event.event) ? "comienzo"
+        : ["finalizado", "finalización"].includes(event.event) ? "fin" : event.event,
+      phase: event.phase,
+      sourceSeat: seatOf(event.sourceId), sourceName: event.sourceName, sourceRole: event.sourceRole,
+      sourceAlignment: event.sourceAlignment,
+      cause: event.cause,
+    })).filter((event) => event.seat),
     resurrections: (state.resurrectionEvents ?? []).map((r) => ({
       seat: seatOf(r.playerId), deathId: r.deathId, night: r.night, n: r.n, at: r.at,
       role: r.role, roleType: r.roleType, alignment: r.alignment, cause: r.cause,
@@ -388,8 +462,8 @@ export function gameRecord(state) {
     deaths,
     nightActions: collectNightActions(state, seatOf),
     dayActions: (state.dayActionLog ?? []).map((a) => ({
-      day: a.day, step: a.step, actor: seatOf(a.actor), actorRole: a.actorRole,
-      actorAlignment: a.actorAlignment, sober: a.sober, choice: a.choice,
+      actionId: a.actionId ?? null, day: a.day, step: a.step, actor: seatOf(a.actor), actorRole: a.actorRole,
+      actorAlignment: a.actorAlignment, sober: a.sober, status: a.status ?? null, choice: a.choice,
       target: seatOf(a.target), targetRole: a.targetRole, targetAlignment: a.targetAlignment,
       targetAlive: a.targetAlive, result: a.result, detail: a.detail ?? "",
       calculated: a.calculated ?? "", possible: a.possible ?? "",
@@ -436,10 +510,26 @@ export function resurrectionsOf(g) {
   return rows.sort((a, b) => phaseOrder(a.night, a.n) - phaseOrder(b.night, b.n) || (a.at ?? 0) - (b.at ?? 0));
 }
 
-/** ¿Estaba vivo el jugador al empezar la fase? (la «muerte» del Zombuul cuenta como muerte). */
+function uniqueNightActionCount(actions) {
+  const keys = new Set();
+  let ungrouped = 0;
+  for (const action of actions) {
+    if (action.actionId != null && action.actionId !== "") {
+      keys.add(`id:${action.actionId}`);
+    } else if (action.actor != null) {
+      const kind = action.step === "pukka" && action.slot === "prev" ? "resolucion" : "decision";
+      keys.add(`fallback:${action.step}:${action.actor}:${kind}`);
+    } else {
+      ungrouped++;
+    }
+  }
+  return keys.size + ungrouped;
+}
+
+/** Respaldo para partidas antiguas sin captura. La muerte aparente del Zombuul no lo quita del conteo de vivos. */
 function aliveAtStart(deaths, seat, order) {
   const changes = deaths
-    .filter((d) => d.seat === seat)
+    .filter((d) => d.seat === seat && !d.fake)
     .flatMap((d) => [
       { order: phaseOrder(d.night, d.n), at: d.at ?? 0, alive: false },
       ...(d.revived ? [{ order: phaseOrder(d.revived.night, d.revived.n), at: d.revived.at ?? 0, alive: true }] : []),
@@ -457,17 +547,20 @@ export function phaseStats(g) {
   const events = g.events ?? [];
   return g.phases.map((ph, i) => {
     const order = phaseOrder(ph.night, ph.n);
+    const aliveAtStartSeats = ph.aliveAtStartSeats ??
+      g.players.filter((p) => aliveAtStart(deaths, p.seat, order)).map((p) => p.seat);
     return {
       ...ph,
       index: i + 1,
       order,
-      aliveAtStart: g.players.filter((p) => aliveAtStart(deaths, p.seat, order)).length,
+      aliveAtStartSeats,
+      aliveAtStart: ph.aliveAtStart ?? aliveAtStartSeats.length,
       aliveAtEnd: ph.aliveAtEnd ?? g.players.filter((p) => aliveAtStart(deaths, p.seat, order + 1)).length,
       deaths: deaths.filter((d) => !d.fake && phaseOrder(d.night, d.n) === order),
       revivals: resurrections.filter((r) => phaseOrder(r.night, r.n) === order).length,
       executions: ph.night ? [] : g.executions.filter((e) => e.day === ph.n),
       events: events.filter((e) => e.night === ph.night && e.n === ph.n).length,
-      actions: ph.night ? actions.filter((a) => a.night === ph.n).length : null,
+      actions: ph.night ? uniqueNightActionCount(actions.filter((a) => a.night === ph.n)) : null,
     };
   });
 }
@@ -499,7 +592,14 @@ export function formatDuration(ms) {
 }
 
 const yesNo = (v) => (v == null ? "" : v ? 1 : 0);
+// En registros antiguos no se puede deducir la causa de un actor no sobrio.
+const actorFlag = (a, key) => {
+  if (a.status) return yesNo(a.status[key]);
+  if (key === "roleDrunk") return a.actorRole ? yesNo(a.actorRole === "borracho") : "";
+  return a.sober === true ? 0 : "";
+};
 const goodLabel = (good) => (good == null ? "" : good ? "Bien" : "Mal");
+const alignmentLabel = (alignment) => alignment === "bien" ? "Bien" : alignment === "mal" ? "Mal" : "";
 export const roleLabel = (roleId) => (roleId ? (ROLES[roleId]?.name ?? roleId) : "");
 const typeLabel = (roleId) => (teamOfRole(roleId) ? TEAMS[teamOfRole(roleId)].label : "");
 const seatName = (g, seat) => (seat ? (g.players[seat - 1]?.name ?? "") : "");
@@ -617,6 +717,7 @@ const PHASE_COLUMNS = [
   ["fin", (g, ph) => isoLocalSec(ph.at && ph.ms != null ? ph.at + ph.ms : null)],
   ["duracion_seg", (g, ph) => secondsOf(ph.ms)],
   ["vivos_al_inicio", (g, ph) => ph.aliveAtStart],
+  ["jugadores_vivos_al_inicio", (g, ph) => seatNames(g, ph.aliveAtStartSeats ?? [])],
   ["vivos_al_final", (g, ph) => ph.aliveAtEnd],
   ["cantidad_muertes", (g, ph) => ph.deaths.length],
   ["cantidad_resurrecciones", (g, ph) => ph.revivals],
@@ -624,6 +725,80 @@ const PHASE_COLUMNS = [
   ["jugadores_ejecutados", (g, ph) => seatNames(g, ph.executions.map((e) => e.seat))],
   ["cantidad_acciones_nocturnas", (g, ph) => ph.actions ?? ""],
   ["cantidad_eventos", (g, ph) => (g.events ? ph.events : "")],
+];
+
+function statusRowsByPhase(g, phases) {
+  const rows = [];
+  for (const phase of phases) {
+    const phaseCode = `${phase.night ? "N" : "D"}${phase.n}`;
+    for (const player of g.players) {
+      const atStart = phase.statusAtStart.find((entry) => entry.seat === player.seat);
+      const atEnd = phase.statusAtEnd.find((entry) => entry.seat === player.seat);
+      const nightChecks = phase.night ? phase.statusChecks.filter((entry) => entry.seat === player.seat) : [];
+      const phaseEvents = (g.statusChanges ?? []).filter((event) => event.seat === player.seat && event.phase === phaseCode);
+      const during = (key, type) => {
+        if (!atStart && !atEnd && !phaseEvents.length) return null;
+        return atStart?.[key] === true || atEnd?.[key] === true ||
+          phaseEvents.some((event) => event.type === type && ["comienzo", "aplicación", "aplicado"].includes(event.event));
+      };
+      const atNightStep = (key) => nightChecks.length ? nightChecks.some((check) => check[key] === true) : null;
+      rows.push({
+        phase: phaseCode,
+        seat: player.seat,
+        name: player.name,
+        role: atStart?.roleId ?? null,
+        alignment: atStart?.alignment ?? null,
+        roleAtEnd: atEnd?.roleId ?? null,
+        alignmentAtEnd: atEnd?.alignment ?? null,
+        poisonedStart: atStart?.poisoned ?? null,
+        poisonedDuring: during("poisoned", "envenenado"),
+        poisonedAtNightStep: atNightStep("poisoned"),
+        poisonedEnd: atEnd?.poisoned ?? null,
+        drunkStart: atStart?.drunk ?? null,
+        drunkDuring: during("drunk", "borracho"),
+        drunkAtNightStep: atNightStep("drunk"),
+        drunkEnd: atEnd?.drunk ?? null,
+      });
+    }
+  }
+  return rows;
+}
+
+const STATUS_EVENT_COLUMNS = [
+  ["partida_id", (g) => g.id],
+  ["orden_evento_estado", (g, event) => event.order],
+  ["estado_id", (g, event) => event.statusId],
+  ["fase", (g, event) => event.phase],
+  ["asiento", (g, event) => event.seat],
+  ["jugador", (g, event) => event.playerName || seatName(g, event.seat)],
+  ["rol", (g, event) => roleLabel(event.role)],
+  ["equipo", (g, event) => alignmentLabel(event.alignment)],
+  ["estado_tipo", (g, event) => event.type],
+  ["estado_hito", (g, event) => event.event],
+  ["fuente_asiento", (g, event) => event.sourceSeat ?? ""],
+  ["fuente_jugador", (g, event) => event.sourceName ?? ""],
+  ["fuente_rol", (g, event) => roleLabel(event.sourceRole)],
+  ["fuente_equipo", (g, event) => alignmentLabel(event.sourceAlignment)],
+  ["causa", (g, event) => event.cause ?? ""],
+];
+
+const STATUS_PHASE_COLUMNS = [
+  ["partida_id", (g) => g.id],
+  ["fase", (g, row) => row.phase],
+  ["asiento", (g, row) => row.seat],
+  ["jugador", (g, row) => row.name],
+  ["rol_al_inicio_de_fase", (g, row) => roleLabel(row.role)],
+  ["equipo_al_inicio_de_fase", (g, row) => alignmentLabel(row.alignment)],
+  ["rol_al_final_de_fase", (g, row) => roleLabel(row.roleAtEnd)],
+  ["equipo_al_final_de_fase", (g, row) => alignmentLabel(row.alignmentAtEnd)],
+  ["envenenado_al_inicio", (g, row) => yesNo(row.poisonedStart)],
+  ["envenenado_en_algun_momento_de_la_fase", (g, row) => yesNo(row.poisonedDuring)],
+  ["envenenado_en_despertar_nocturno", (g, row) => yesNo(row.poisonedAtNightStep)],
+  ["envenenado_al_final", (g, row) => yesNo(row.poisonedEnd)],
+  ["borracho_al_inicio", (g, row) => yesNo(row.drunkStart)],
+  ["borracho_en_algun_momento_de_la_fase", (g, row) => yesNo(row.drunkDuring)],
+  ["borracho_en_despertar_nocturno", (g, row) => yesNo(row.drunkAtNightStep)],
+  ["borracho_al_final", (g, row) => yesNo(row.drunkEnd)],
 ];
 
 const DEATH_COLUMNS = [
@@ -634,7 +809,7 @@ const DEATH_COLUMNS = [
   ["jugador", (g, d) => seatName(g, d.seat)],
   ["rol_al_morir", (g, d) => roleLabel(d.role)],
   ["tipo_rol_al_morir", (g, d) => TEAMS[d.roleType]?.label ?? typeLabel(d.role)],
-  ["equipo_al_morir", (g, d) => goodLabel(d.good ?? goodOfRole(d.role))],
+  ["equipo_al_morir", (g, d) => goodLabel(d.good)],
   ["causa", (g, d) => causeLabel(d.cause)],
   ["muerte_falsa", (g, d) => yesNo(d.fake)], // el Zombuul «muere» pero sigue vivo
 ];
@@ -663,11 +838,12 @@ const EXECUTION_COLUMNS = [
   ["equipo_al_ejecutar", (g, e) => goodLabel(e.good)],
   ["causa_ejecucion", (g, e) => ({ votacion: "Votación", virgen: "Habilidad de la Virgen" })[e.cause] ?? e.cause ?? ""],
   ["murio", (g, e) => e.effect == null ? "" : yesNo(e.effect === "kill")],
-  ["causa_sin_muerte", (g, e) => e.noDeathCause ?? ""],
+  ["causa_de_la_no_muerte", (g, e) => e.noDeathCause ?? ""],
 ];
 
 const ACTION_COLUMNS = [
   ["partida_id", (g) => g.id],
+  ["accion_id", (g, a) => a.actionId ?? ""],
   ["noche", (g, a) => a.night == null ? "" : `N${a.night}`],
   ["orden_despertar_nocturno", (g, a) => a.order],
   ["rol_que_origina_la_accion", (g, a) => roleLabel(a.step)],
@@ -675,26 +851,37 @@ const ACTION_COLUMNS = [
   ["actor_rol", (g, a) => roleLabel(a.actorRole)],
   ["actor_jugador", (g, a) => seatName(g, a.actor)],
   ["actor_tipo", (g, a) => typeLabel(a.actorRole)],
-  ["actor_equipo", (g, a) => goodLabel(goodOfRole(a.actorRole))],
-  ["actor_sobrio", (g, a) => yesNo(a.sober)],
+  ["actor_equipo", (g, a) => alignmentLabel(a.actorAlignment)],
+  ["actor_envenenado", (g, a) => actorFlag(a, "poisoned")],
+  ["actor_borracho", (g, a) => actorFlag(a, "drunk")],
+  ["actor_rol_borracho", (g, a) => actorFlag(a, "roleDrunk")],
+  ["actor_sobrio", (g, a) => yesNo(a.status?.sober ?? a.sober)],
   ["eleccion", (g, a) => ["lavandera", "investigador", "bibliotecario"].includes(a.step) && /^p\d$/.test(a.slot)
     ? `señalado ${a.slot.slice(1)}` : slotLabel(a.slot)],
   ["objetivo_asiento", (g, a) => a.target ?? ""],
   ["objetivo_rol", (g, a) => roleLabel(a.targetRole)],
   ["objetivo_jugador", (g, a) => seatName(g, a.target)],
   ["objetivo_tipo", (g, a) => typeLabel(a.targetRole)],
-  ["objetivo_equipo", (g, a) => goodLabel(goodOfRole(a.targetRole))],
+  ["objetivo_equipo", (g, a) => alignmentLabel(a.targetAlignment)],
   ["objetivo_vivo", (g, a) => yesNo(a.targetAlive)],
   ["resultado", (g, a) => informationResult(a.step, a.result, a.detail)],
   ["detalle", (g, a) => a.step === "adivina"
     ? (a.detail === "falso positivo" ? "" : (a.detail ?? "").replace(/^se le mostró el resultado: /, "se le mostró: ").replace(/\|falso positivo$/, ""))
     : a.detail],
   ["valor_calculado", (g, a) => (a.calculatedValues ?? []).join(CSV_LIST_SEPARATOR)],
-  ["valores_posibles", (g, a) => (a.possibleValues ?? []).join(CSV_LIST_SEPARATOR)],
+  ["valores_posibles", (g, a) => {
+    const possible = a.possibleValues ?? [];
+    if (possible.length) return possible.join(CSV_LIST_SEPARATOR);
+    const calculated = a.calculatedValues ?? [];
+    const actorSober = a.status?.sober ?? a.sober;
+    return actorSober === true && a.actorRole !== "borracho" && calculated.length === 1
+      ? calculated[0] : "";
+  }],
 ];
 
 const DAY_ACTION_COLUMNS = [
   ["partida_id", (g) => g.id],
+  ["accion_id", (g, a) => a.actionId ?? ""],
   ["dia", (g, a) => a.day == null ? "" : `D${a.day}`],
   ["orden_accion_diurna", (g, a) => a.index],
   ["rol_que_origina_la_accion", (g, a) => roleLabel(a.step)],
@@ -702,14 +889,17 @@ const DAY_ACTION_COLUMNS = [
   ["actor_rol", (g, a) => roleLabel(a.actorRole)],
   ["actor_jugador", (g, a) => seatName(g, a.actor)],
   ["actor_tipo", (g, a) => typeLabel(a.actorRole)],
-  ["actor_equipo", (g, a) => a.actorAlignment === "bien" ? "Bien" : a.actorAlignment === "mal" ? "Mal" : ""],
-  ["actor_sobrio", (g, a) => yesNo(a.sober)],
+  ["actor_equipo", (g, a) => alignmentLabel(a.actorAlignment)],
+  ["actor_envenenado", (g, a) => actorFlag(a, "poisoned")],
+  ["actor_borracho", (g, a) => actorFlag(a, "drunk")],
+  ["actor_rol_borracho", (g, a) => actorFlag(a, "roleDrunk")],
+  ["actor_sobrio", (g, a) => yesNo(a.status?.sober ?? a.sober)],
   ["eleccion", (g, a) => a.choice ?? ""],
   ["objetivo_asiento", (g, a) => a.target ?? ""],
   ["objetivo_rol", (g, a) => roleLabel(a.targetRole)],
   ["objetivo_jugador", (g, a) => seatName(g, a.target)],
   ["objetivo_tipo", (g, a) => typeLabel(a.targetRole)],
-  ["objetivo_equipo", (g, a) => a.targetAlignment === "bien" ? "Bien" : a.targetAlignment === "mal" ? "Mal" : ""],
+  ["objetivo_equipo", (g, a) => alignmentLabel(a.targetAlignment)],
   ["objetivo_vivo", (g, a) => yesNo(a.targetAlive)],
   ["resultado", (g, a) => a.result ?? ""],
   ["detalle", (g, a) => a.detail ?? ""],
@@ -722,10 +912,6 @@ const EVENT_COLUMNS = [
   ["orden_evento", (g, e) => e.index],
   ["fase", (g, e) => eventPhase(e)],
   ["tipo_fase", (g, e) => nightLabel(e.night)],
-  ["numero_fase", (g, e) => e.n ?? ""],
-  ["hora", (g, e) => isoLocalSec(e.at)],
-  ["seg_desde_inicio", (g, e) => sinceStart(g, e.at)],
-  ["tipo", (g, e) => e.kind],
   ["texto", (g, e) => e.text],
 ];
 
@@ -755,13 +941,19 @@ const TABLES = [
   { file: "ejecuciones.csv", columns: EXECUTION_COLUMNS, rows: (g) => numbered(g.executions ?? []), description: "Una fila por ejecución, incluso si el jugador no muere. Incluye su rol, tipo y equipo antes de ejecutar, y el resultado." },
   { file: "acciones_nocturnas.csv", columns: ACTION_COLUMNS, rows: (g) => g.nightActions ?? [], description: "Una fila por elección u objetivo nocturno: actor, sobriedad, objetivo, resultado y detalle. Puede incluir acciones sin efecto o sin objetivo." },
   { file: "acciones_diurnas.csv", columns: DAY_ACTION_COLUMNS, rows: (g) => numbered(g.dayActions ?? []), description: "Una fila por acción de habilidad de día: Cazador, Virgen, Hija de la Luna, Chismoso y Tinker cuando se registran. Conserva el estado del actor y del objetivo al decidir." },
-  { file: "eventos.csv", columns: EVENT_COLUMNS, rows: (g) => numbered(g.events ?? []), description: "Una fila por mensaje del historial, en orden cronológico: fase, hora, tipo y texto." },
-  { file: "cambios_roles_y_alineacion.csv", columns: PLAYER_CHANGE_COLUMNS, rows: (g) => numbered(g.playerChanges ?? []), description: "Una fila por cambio efectivo de rol o alineación, en orden de ocurrencia. Incluye el estado anterior y nuevo y la causa." },
+  { file: "eventos.csv", columns: EVENT_COLUMNS, rows: (g) => numbered(g.events ?? []), description: "Una fila por mensaje del historial, en orden cronológico: fase y texto." },
+  { file: "cambios_de_estado.csv", columns: STATUS_EVENT_COLUMNS, rows: (g) => numbered(g.statusChanges ?? []), description: "Una fila por comienzo o fin de veneno o embriaguez. Registra el rol del jugador afectado en cada transición. Estado activo al terminar la partida queda sin fila de fin." },
+  { file: "estados_por_fase.csv", columns: STATUS_PHASE_COLUMNS, rows: (g, x) => x.statusesByPhase, description: "Una fila por jugador y fase con estados al inicio, durante y al final. En roles con paso nocturno, durante se evalúa al llegar ese paso." },
+  { file: "cambios_de_roles_y_alineacion.csv", columns: PLAYER_CHANGE_COLUMNS, rows: (g) => numbered(g.playerChanges ?? []), description: "Una fila por cambio efectivo de rol o alineación, en orden de ocurrencia. Incluye el estado anterior y nuevo y la causa." },
 ];
 
 /** CSV y una guía de texto para una o varias partidas. */
 export function exportFiles(records) {
-  const derived = records.map((g) => ({ g, x: { deaths: deathsOf(g), resurrections: resurrectionsOf(g), phases: phaseStats(g) } }));
+  const derived = records.map((g) => {
+    const phases = phaseStats(g);
+    return { g, x: { deaths: deathsOf(g), resurrections: resurrectionsOf(g), phases,
+      statusesByPhase: statusRowsByPhase(g, phases) } };
+  });
   const minionCount = Math.max(3, ...records.map((g) => minionRecipientsOf(g).length));
   const gameColumns = [
     ...GAME_COLUMNS,
@@ -780,26 +972,14 @@ export function exportFiles(records) {
     `Partidas incluidas: ${records.length}. Archivos CSV: ${csvFiles.length}.`,
     "Los CSV están en UTF-8 con BOM, separados por comas y con encabezados en la primera fila.",
     "",
+    "",
     "CÓMO RELACIONAR LOS ARCHIVOS",
+    "",
     `partida_id identifica una partida y permite cruzar las ${csvFiles.length} tablas.`,
-    "Para cruzar jugadores, usá partida_id + asiento; el nombre por sí solo no es una clave única.",
-    "Para relacionar muertes con fases, usá partida_id + fase. En otras tablas también podés identificar fases con partida_id + tipo_fase + numero_fase.",
-    "Un campo vacío puede indicar que no aplica o que no se registró. Los indicadores booleanos usan 1 = sí y 0 = no.",
-    "En partidas.csv las horas de inicio y fin incluyen segundos y las duraciones se redondean a segundos.",
-    "Los campos bluff_demonio_nro_1, bluff_demonio_nro_2 y bluff_demonio_nro_3 contienen los tres bluffs del Demonio.",
-    "Los campos N_minion_jugador, N_minion_rol y N_minion_bluff_1/2/3 identifican a cada Minion inicial y sus bluffs configurados, ordenados por asiento. Los registros antiguos pueden carecer del detalle individual.",
-    "En fases.csv, duracion_seg está en segundos; hora y seg_desde_inicio de otras tablas también permiten ordenar hechos.",
-    "En fases.csv, los nombres de jugadores_muertos y jugadores_ejecutados se separan con | cuando hay varios.",
-    "En acciones_nocturnas.csv, detalle usa | para separar valores concatenados.",
-    "En acciones_diurnas.csv, dia usa D1, D2, etc. orden_accion_diurna indica el orden de registro en cada partida. Las ejecuciones y muertes se detallan también en sus propias tablas. No se cuentan votos.",
-    "En acciones_nocturnas.csv, valor_calculado recoge los resultados que corresponderían con la habilidad activa. valores_posibles contiene las opciones disponibles para el Moderador. Las listas usan |. detalle registra lo comunicado.",
-    "Para el Chef afectado, las opciones van de 0 a la cantidad de jugadores del Mal. Para la Empática y la Sirvienta afectadas van de 0 a 2. Para la Adivina afectada son SÍ y NO; su respuesta se repite en las filas de sus objetivos.",
-    "valores_posibles también contiene los roles ofrecidos por el selector del Criador de Cuervos y del Sepulturero, cuando corresponde. Las partidas anteriores pueden no conservar esas opciones.",
-    "En cambios_roles_y_alineacion.csv, partida_id + asiento identifica al jugador. orden indica la secuencia de cambios en la partida y fase indica cuándo ocurrió cada cambio.",
-    "tipo_cambio puede ser rol, alineacion o rol_y_alineacion. Se registra una sola fila cuando ambos cambian en la misma acción. Las partidas anteriores a este registro pueden tener cambios sin detalle disponible.",
-    "En resurrecciones.csv, partida_id + orden_muerte_resucitada enlaza con partida_id + orden_muerte de muertes.csv. Los campos al_resucitar reflejan el estado inmediatamente después de revivir.",
-    "Las resurrecciones antiguas vinculadas a una muerte se exportan si constan en el registro. Su rol, equipo o causa pueden quedar vacíos si no se guardaron.",
-    "En ejecuciones.csv, los campos al_ejecutar se capturan antes de aplicar la ejecución. murio vale 1 si murió y 0 si no; una muerte aparente del Zombuul cuenta como 0.",
+    "Para cruzar jugadores, usá partida_id + asiento o partida_id + nombre.",
+    "Para relacionar muertes con fases, usá partida_id + fase.",
+    "Los indicadores booleanos usan 1 = sí y 0 = no.",
+    "",
     "",
     "CONTENIDO DE CADA CSV",
     ...csvFiles.flatMap((file) => [

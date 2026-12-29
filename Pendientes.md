@@ -1,10 +1,7 @@
 
 
 - Que no se permita avanzar en la fase de noche hasta que se haya seleccionado al o a los jugadores que deben seleccionarse.  
-- Ver el selector obligatorio en Chef, ADivina y Empática ante posibles valores.
-- Ver el selector obligatorio ante caso de envenenamiento/ser el Borracho que da la posibilidad de seleccionar cualquier opcion.
-- Verificar "acciones_diurnas" y "eventos.csv"
-- Chequear si hace falta un csv. de Estados
+- Hacé un análisis exhaustivo de todas los datos que se están exportando en los csv y posibles faltantes. ¿Qué se podría mejorar ? ¿Hay alguna informacion que se esté almacenando al jugar la partida pero no se esté exportando en csv ? (Lo único que por el momento soy consciente que no se va a registrar son los datos de nominaciones (quien nomina a quien) y de votaciones (quien vota a quien)) Evaluá tambien si sería conveniente o necesario crear más .csv
 
 SIGUIENTES PASO:
 - Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.
@@ -15,4 +12,4 @@ SIGUIENTES PASO:
 EXTRAS: 
 - Nuevas y más estadísticas (Starpass del Demonio, cómo muere cada jugador, muertes por nro de día y nro de noche.)
 - Agregar Viajantes.
-- Agregar Bad Moon Rising.
+- Verificar la lógica y el guardado de Estadísticas de Bad Moon Rising.

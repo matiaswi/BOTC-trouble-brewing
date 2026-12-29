@@ -28,7 +28,7 @@ import {
   winCheck,
 } from "../state/logic.js";
 import { PlayerSelect, RoleAbility, RoleChip, RoleSelect } from "./ui.jsx";
-import { BmrDuskNotes, BmrStepBody, GOON_TRIGGER_STEPS, LunaticDemonInfo, bmrMarks, bmrSlots } from "./BMRNight.jsx";
+import { BmrDuskNotes, BmrStepBody, LunaticDemonInfo, bmrMarks, bmrSlots } from "./BMRNight.jsx";
 import { statusMarks } from "../state/BMR.js";
 import { CalculatedChoice } from "./CalculatedChoice.jsx";
 
@@ -186,17 +186,12 @@ export default function NightAssistant({ setPicker, onShow }) {
           entry.roleId === "lunatic" && entry.playerId === id)) ||
         (["innkeeper", "chambermaid", "shabaloth"].includes(step.id) && (key === "p1" ? d.p2 === id : d.p1 === id))) return;
     }
-    if (step.id === "envenenador") dispatch({ type: "POISON", targetId: id });
     if (step.id === "diablillo" && d.resolved) return;
     const actor = (step.holders ?? []).map((holderId) => byId(state, holderId)).find(isAliveReally);
-    const goon = byId(state, id);
-    const goonHit = bmr && actor && GOON_TRIGGER_STEPS.has(step.id) && goon?.role === "goon" && goon.alive && !isImpaired(goon, state) && !state.nights[n]?.goon;
-    if (goonHit) {
-      dispatch({ type: "GOON_CHOSEN", goonId: id, chooserIds: step.holders.filter((holderId) => isAliveReally(byId(state, holderId))), stepId: step.id });
-    }
-    const sober = bmr && actor ? (goonHit ? false : d.sober ?? !isImpaired(actor, state)) : undefined;
-    if (bmr && step.id === "pukka" && sober) dispatch({ type: "PUKKA_POISON", targetId: id });
-    if (bmr && step.id === "po") dispatch({ type: "PO_ACT", mode: (d.wasCharged ?? state.poCharged) ? "three" : "one" });
+    if (actor) dispatch({ type: "NIGHT_BEGIN_ACTION", stepId: step.id, actorId: actor.id, targetId: id, slot: key });
+    // La selección es provisional mientras el paso siga abierto. Los efectos
+    // persistentes se aplican al avanzar, con el último objetivo elegido.
+    const sober = bmr && actor ? !isImpaired(actor, state) : undefined;
     const selection = step.id === "diablillo" && key === "target" && d.target !== id
       ? { [key]: id, redirect: null }
       : step.id === "criador" && key === "target" && d.target !== id
@@ -283,7 +278,7 @@ export default function NightAssistant({ setPicker, onShow }) {
       </div>
 
       <Card tone={step.active ? "paper" : "paper"} className={cn(!step.active && "opacity-70")}>
-        <CardHeader className="pb-2">
+        <CardHeader className="pt-[10px] pb-2">
           <div className="flex items-start justify-between gap-2">
             <CardTitle as="h2" className="text-3xl">
               <span aria-hidden>{step.icon}</span> {step.title}
@@ -356,7 +351,7 @@ function ImpairedNote({ players }) {
   const bad = players.filter(isImpaired);
   if (!bad.length) return null;
   return (
-    <Alert tone="warning" title="Habilidad sin efecto" className="bg-orange text-on-bright [&>span]:border-black [&>div>p]:text-lg [&>div>div]:text-base">
+    <Alert tone="warning" title="Habilidad sin efecto" className="bg-orange py-2 text-on-bright [&>span]:border-black [&>div>p]:text-lg [&>div>div]:text-base">
       {bad.map((p) => p.role === "borracho" ? `${p.name} es el Borracho.` : `${p.name} está envenenado.`).join(" ")}
     </Alert>
   );
@@ -438,14 +433,14 @@ function RevealRoleSelect({ actor, subject, value, onChange }) {
   );
 }
 
-function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false, showRoleIcon = false, highlight = true }) {
+function SlotPicker({ state, label, k, d, slot, setSlot, choose, filter, showRole = false, showRoleIcon = false, highlight = true, pinkInGame = true }) {
   const active = slot === k;
   return (
     <div className={cn("flex items-center gap-2", highlight && "border p-1.5", highlight && (active ? "border-ink bg-pink text-on-bright" : "border-transparent"))}>
       <button type="button" onClick={() => setSlot(k)} className="w-24 shrink-0 cursor-pointer text-left text-sm font-bold">
         {label} {active && <span className="text-xs font-normal">(tocá la ronda)</span>}
       </button>
-        <PlayerSelect state={state} label={label} value={d[k]} onChange={(v) => v && choose(k, v)} filter={filter} className="flex-1" showRole={showRole} showRoleIcon={showRoleIcon} />
+        <PlayerSelect state={state} label={label} value={d[k]} onChange={(v) => v && choose(k, v)} filter={filter} className="flex-1" showRole={showRole} showRoleIcon={showRoleIcon} pinkInGame={pinkInGame} />
     </div>
   );
 }
@@ -469,7 +464,7 @@ function NumberDial({ value, onChange }) {
 function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n }) {
   const { state, dispatch } = useStore();
   const alive = holders.filter((p) => p.alive);
-  const sp = { state, d, slot, setSlot, choose };
+  const sp = { state, d, slot, setSlot, choose, pinkInGame: !["lavandera", "bibliotecario", "investigador", "adivina"].includes(step.id) };
 
   if (state.scriptId === "bad-moon-rising" && !step.roleChange && !step.alignmentChange && !["_dusk", "_minions", "_demon", "_rose", "_dawn"].includes(step.id)) {
     return <BmrStepBody step={step} d={d} patch={patch} sp={sp} onShow={onShow} holders={holders} n={n} />;
@@ -683,7 +678,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
                     ))}
                   </ul>
                 </div>
-                <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright">
+                <p className="self-center border border-ink bg-pink px-2 py-1 text-center text-base text-on-bright">
                   <b>Resultado calculado:</b> <b>{empathResults(state, p.id).join(" / ")}</b>
                 </p>
                 <CalculatedChoice stepId="empatica" actorId={p.id} />
@@ -709,12 +704,14 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>Despertá a la Adivina.</Instruction>
           <ImpairedNote players={alive} />
-          <SlotPicker {...sp} label="Jugador A" k="p1" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
-          <SlotPicker {...sp} label="Jugador B" k="p2" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
-          {real !== null && <>
-            <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b className="uppercase">{real}</b></p>
-            {alive.map((p) => <CalculatedChoice key={p.id} stepId="adivina" actorId={p.id} />)}
-          </>}
+          <div className="flex flex-col gap-2 border border-ink bg-paper-sunken p-3">
+            <SlotPicker {...sp} label="Jugador A" k="p1" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
+            <SlotPicker {...sp} label="Jugador B" k="p2" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
+            {real !== null && <>
+              <p className="mt-0.5 self-center border border-ink bg-pink px-2 py-1 text-center text-base text-on-bright"><b>Resultado calculado:</b> <b className="uppercase">{real}</b></p>
+              {alive.map((p) => <CalculatedChoice key={p.id} stepId="adivina" actorId={p.id} />)}
+            </>}
+          </div>
           {redHerringPlayers.length > 0 && (
             <div className="flex flex-col gap-2 border border-ink bg-blue-soft p-3">
               <div className="text-sm">
@@ -766,7 +763,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>Despertá al Chef.</Instruction>
           <ImpairedNote players={alive} />
-          <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright">
+          <p className="self-center border border-ink bg-pink px-2 py-1 text-center text-base text-on-bright">
             <b>Resultado calculado:</b> <b>{chefResults(state).join(" / ")}</b>
           </p>
           {alive.map((p) => <CalculatedChoice key={p.id} stepId="chef" actorId={p.id} />)}
@@ -788,7 +785,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
         <>
           <Instruction>
               Despertá {step.id === "lavandera" ? "a la" : "al"} {ROLES[step.id].name} y {showZero ? "mostrale:" : "mostrale la carta:"}<br />
-                <b className="mt-1 inline-block border border-ink bg-pink px-2 py-0.5 text-on-bright">{showZero ? "0 Forasteros" : d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—"}</b>
+                <span className="mb-[3px] block text-center"><b className="mt-[7px] inline-block border border-ink bg-pink px-2 py-[5px] text-on-bright">{showZero ? "0 Forasteros" : d.role ? `${ROLES[d.role].icon} ${roleName(d.role)}` : "—"}</b></span>
           </Instruction>
           <ImpairedNote players={alive} />
           {noneLib && <Alert tone="info">No hay forasteros en juego: mostrale <b>0</b>.</Alert>}
@@ -797,7 +794,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <SlotPicker {...sp} label="Jugador B" k="p2" showRole highlight={false} filter={(p) => p.id !== receiver?.id} />
             <div className="flex items-center gap-2">
               <span className="w-24 shrink-0 text-sm font-bold">Rol a mostrar</span>
-              <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} className="flex-1" />
+              <RoleSelect label="Rol a mostrar" roles={roles} value={d.role} onChange={(v) => patch({ role: v })} className="flex-1" pinkInGame={false} />
             </div>
           </>}
           <ShowButton
@@ -941,7 +938,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       {minions.length ? (
         <PlayerSelect state={state} label="Nuevo Diablillo" value={newDemon ?? sortedMinions[0]?.id} onChange={setNewDemon} filter={(p) => minions.includes(p)} showRole />
       ) : (
-        <Select aria-label="Nuevo Diablillo" value="no-minion" onChange={() => {}}>
+        <Select aria-label="Nuevo Diablillo" value="no-minion" frameClassName="bg-pink text-black" className="h-10 bg-pink text-black" onChange={() => {}}>
           <option value="no-minion">No hay ningún Minion vivo</option>
         </Select>
       )}
