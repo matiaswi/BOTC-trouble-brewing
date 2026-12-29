@@ -5,10 +5,91 @@ import { demonAttackCounts, exportFileName, gameRecord, exportFiles } from "../s
 import { makeZip } from "../src/lib/zip.js";
 import { csvCell } from "../src/lib/csv.js";
 import { loadHistory, saveGame, removeGame, syncVictoryHistory } from "../src/state/history.js";
+import { calculatedNightOptions, calculatedNightValues, revealRoleOptions } from "../src/state/logic.js";
 
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" });
 const { initialState, newPlayer, reducer } = await server.ssrLoadModule("/src/state/store.jsx");
 await server.close();
+
+test("las habilidades diurnas se exportan y se eliminan al deshacerlas", () => {
+  let state = initialState();
+  state.players = ["virgen", "chef", "cazador", "diablillo", "recluso", "espia"].map((role, i) => ({ ...newPlayer(`P${i}`, `id${i}`), role }));
+  state.phase = "roles";
+  state = reducer(state, { type: "START_GAME" });
+  state = reducer(state, { type: "START_DAY" });
+  state = reducer(state, { type: "VIRGIN_NOMINATED", nominator: "id1" });
+  assert.equal(state.dayActionLog[0].result, "ejecutado");
+  state = reducer(state, { type: "UNDO_EXECUTION" });
+  assert.equal(state.dayActionLog.length, 0);
+  state = reducer(state, { type: "SLAYER", slayerId: "id2", targetId: "id4" });
+  const cancel = state.alerts.at(-1).cancelAction;
+  assert.equal(state.dayActionLog[0].possible, "muere|no muere");
+  const confirm = state.alerts.at(-1).actions[0].action;
+  const confirmed = reducer(state, confirm);
+  assert.equal(confirmed.dayActionLog[0].result, "muere");
+  state = reducer(state, cancel);
+  assert.equal(state.dayActionLog.length, 0);
+  state.players[2].poisoned = true;
+  state = reducer(state, { type: "SLAYER", slayerId: "id2", targetId: "id3" });
+  const record = gameRecord(state);
+  assert.equal(record.dayActions[0].sober, false);
+  assert.equal(record.dayActions[0].result, "sin efecto");
+  const csv = exportFiles([record]).find((file) => file.name === "acciones_diurnas.csv");
+  assert.match(csv.data, /orden_accion_diurna/);
+  assert.match(csv.data, /D1/);
+  assert.match(csv.data, /sin efecto/);
+});
+
+test("las decisiones diurnas corregidas no se duplican", () => {
+  let state = initialState();
+  state.scriptId = "bad-moon-rising";
+  state.players = ["moonchild", "gossip", "tinker", "po"].map((role, i) => ({ ...newPlayer(`P${i}`, `id${i}`), role }));
+  state.phase = "roles";
+  state = reducer(state, { type: "START_GAME" });
+  state = reducer(state, { type: "START_DAY" });
+  state.moonchild = { id: "id0", target: null };
+  state = reducer(state, { type: "MOONCHILD_CHOOSE", targetId: "id1" });
+  state = reducer(state, { type: "SET", key: "moonchild", value: { ...state.moonchild, target: null } });
+  assert.equal(state.dayActionLog.length, 0);
+  state = reducer(state, { type: "MOONCHILD_CHOOSE", targetId: "id2" });
+  state = reducer(state, { type: "GOSSIP_TRUE", value: true });
+  state = reducer(state, { type: "GOSSIP_TRUE", value: false });
+  state = reducer(state, { type: "RESOLVE_DEATH", id: "id2", cause: "hojalatero", effect: "kill" });
+  assert.deepEqual(state.dayActionLog.map((a) => a.step), ["moonchild", "tinker"]);
+  state = reducer(state, { type: "UNDO_DEATH", id: "id2", effect: "kill" });
+  assert.deepEqual(state.dayActionLog.map((a) => a.step), ["moonchild"]);
+});
+
+test("las opciones de información afectada se separan del cálculo", () => {
+  const players = ["diablillo", "envenenador", "chef", "empatica", "recluso", "santo"].map((role, i) => ({ ...newPlayer(`P${i}`, `id${i}`), role }));
+  const state = { ...initialState(), players, isNight: true, night: 1, nights: { 1: { data: { adivina: { p1: "id0", p2: "id5" }, chambermaid: { p1: "id0", p2: "id1" } }, woke: { chef: ["id0"] } } } };
+  players[2].poisoned = true;
+  players[3].poisoned = true;
+  assert.deepEqual(calculatedNightOptions(state, "chef", "id2"), ["0", "1", "2"]);
+  assert.deepEqual(calculatedNightOptions(state, "empatica", "id3"), ["0", "1", "2"]);
+  assert.deepEqual(calculatedNightValues(state, "chambermaid", "id5"), ["1"]);
+  assert.equal(revealRoleOptions(state, players[5], players[4]).includes("diablillo"), true);
+  assert.equal(revealRoleOptions(state, players[5], players[0]), null);
+});
+
+test("la información comunicada conserva cálculo y opciones al exportar", () => {
+  let state = initialState();
+  state.players = ["diablillo", "envenenador", "adivina", "chef", "monje", "santo", "virgen"].map((role, i) => ({ ...newPlayer(`P${i}`, `id${i}`), role }));
+  state.phase = "roles";
+  state = reducer(state, { type: "START_GAME" });
+  state.players[2].poisoned = true;
+  state = reducer(state, { type: "NIGHT_GOTO", step: 0, stepId: "adivina" });
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "adivina", patch: { p1: "id0", p2: "id5" } });
+  state = reducer(state, { type: "NIGHT_INFO_CHOICE", stepId: "adivina", actorId: "id2", value: "NO" });
+  const record = gameRecord({ ...state, result: { team: "bien" }, endedAt: Date.now() });
+  const rows = record.nightActions.filter((a) => a.step === "adivina");
+  assert.equal(rows.length, 2);
+  for (const row of rows) {
+    assert.equal(row.detail, "se le mostró: NO");
+    assert.deepEqual(row.calculatedValues, ["SÍ"]);
+    assert.deepEqual(row.possibleValues, ["SÍ", "NO"]);
+  }
+});
 
 test("moderador y lugar se eligen de nuevo en cada partida", () => {
   let previous = {
@@ -152,7 +233,7 @@ test("una partida registra elecciones, ejecuciones, victoria y seis CSV con guí
   assert.equal(record.deaths[0].seat, 1);
   assert.equal(record.nightActions.find((a) => a.step === "envenenador").target, 5);
   const files = exportFiles([record]);
-  assert.deepEqual(files.map((f) => f.name), ["partidas.csv", "jugadores.csv", "fases.csv", "muertes.csv", "acciones_nocturnas.csv", "eventos.csv", "LEEME.txt"]);
+  assert.deepEqual(files.map((f) => f.name), ["partidas.csv", "jugadores.csv", "fases.csv", "muertes.csv", "resurrecciones.csv", "ejecuciones.csv", "acciones_nocturnas.csv", "acciones_diurnas.csv", "eventos.csv", "cambios_roles_y_alineacion.csv", "LEEME.txt"]);
   assert.match(files.find((f) => f.name === "muertes.csv").data, /ejecutado/);
   const guide = files.find((f) => f.name === "LEEME.txt").data;
   assert.match(guide, /Partidas incluidas: 1/);
@@ -201,7 +282,7 @@ test("se guarda la carta mostrada por el Sepulturero ante el ejecutado", () => {
   const record = gameRecord({ ...state, result: { team: "bien", reason: "" }, endedAt: Date.now() });
   const action = record.nightActions.find((a) => a.step === "sepulturero");
   assert.equal(action.target, 4);
-  assert.equal(action.detail, "vio: Chef");
+  assert.equal(action.detail, "se le mostró el rol: Chef");
 });
 
 test("el ZIP incluye los seis CSV y la guía de texto UTF-8", async () => {

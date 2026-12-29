@@ -52,6 +52,14 @@ export function registrationRoles(player, scriptId) {
   return scriptRoles(scriptId).filter((id) => id === player.role || teams.includes(ROLES[id].team));
 }
 
+/** Roles ofrecidos por el selector de información del Criador y el Sepulturero. */
+export function revealRoleOptions(state, actor, subject) {
+  if (!subject) return null;
+  if (isImpaired(actor, state)) return scriptRoles(state.scriptId);
+  const roles = registrationRoles(subject, state.scriptId);
+  return roles ? roles.filter((role) => scriptRoles(state.scriptId).includes(role)) : null;
+}
+
 export const byId = (state, id) => state.players.find((p) => p.id === id);
 export const nameOf = (state, id) => byId(state, id)?.name ?? "—";
 export const roleName = (id) => (id ? ROLES[id]?.name : "—");
@@ -208,6 +216,55 @@ export function fortuneResult(state, ids) {
     return other && isPositive(other) ? "Sí" : "Sí / No";
   }
   return ids.some(isPositive) ? "Sí" : "No";
+}
+
+/** Información que correspondería si la habilidad funcionara normalmente. */
+export function calculatedNightValues(state, stepId, actorId) {
+  if (stepId === "chef") return chefResults(state).map(String);
+  if (stepId === "empatica") return empathResults(state, actorId).map(String);
+  if (stepId === "adivina") {
+    const d = state.nights?.[state.night]?.data?.adivina ?? {};
+    if (!d.p1 || !d.p2 || d.p1 === d.p2) return [];
+    return fortuneResult(state, [d.p1, d.p2]).toUpperCase().split(" / ");
+  }
+  if (stepId === "chambermaid") {
+    const d = state.nights?.[state.night]?.data?.chambermaid ?? {};
+    if (!d.p1 || !d.p2 || d.p1 === d.p2) return [];
+    const woke = Object.values(state.nights?.[state.night]?.woke ?? {});
+    return [String([d.p1, d.p2].filter((id) => woke.some((ids) => ids.includes(id))).length)];
+  }
+  return [];
+}
+
+/** Opciones que puede comunicar el Moderador. */
+export function calculatedNightOptions(state, stepId, actorId) {
+  const calculated = calculatedNightValues(state, stepId, actorId);
+  if (!calculated.length || !isImpaired(byId(state, actorId), state)) return calculated;
+  if (stepId === "adivina") return ["SÍ", "NO"];
+  if (stepId === "empatica" || stepId === "chambermaid") return ["0", "1", "2"];
+  if (stepId === "chef") return Array.from({ length: state.players.filter(isEvil).length + 1 }, (_, i) => String(i));
+  return calculated;
+}
+
+export function hasPendingNightChoice(state, stepId) {
+  if (!state.isNight) return false;
+  if (["criador", "sepulturero"].includes(stepId)) {
+    const d = state.nights?.[state.night]?.data?.[stepId] ?? {};
+    const subject = byId(state, stepId === "criador" ? d.target : state.lastExecution?.id);
+    const actors = holdersOf(state, stepId);
+    const actor = stepId === "criador" ? actors.find((p) => p.death?.when === "noche" && p.death?.n === state.night) ?? actors.find((p) => p.alive) : actors.find((p) => p.alive);
+    if (stepId === "criador" && actor && !subject) return true;
+    const options = revealRoleOptions(state, actor, subject);
+    return !!actor && !!options?.length && (!options.includes(d.shownRole) || (!!d.shownFor && d.shownFor !== subject?.id));
+  }
+  if (!["chef", "empatica", "adivina", "chambermaid"].includes(stepId)) return false;
+  const choices = state.nights?.[state.night]?.infoChoices?.[stepId] ?? {};
+  return holdersOf(state, stepId).filter(isAliveReally).some((p) => {
+    const options = calculatedNightOptions(state, stepId, p.id);
+    if (["adivina", "chambermaid"].includes(stepId) && !options.length) return true;
+    const choice = choices[p.id];
+    return options.length > 1 && (!choice || choice.options.join("|") !== options.join("|") || !options.includes(choice.value));
+  });
 }
 
 export const shuffle = (arr) => {
@@ -476,7 +533,7 @@ export function nightSteps(state, n) {
     
     if (id === "_minion_bluffs") {
       const minions = state.players.filter((p) => teamOf(p) === "minion");
-      if (!minions.length || !inPlay(state, "buchon")) continue;
+      if (!minions.length || (!inPlay(state, "buchon") && !minions.some((p) => minionBluffsFor(state, p.role).length))) continue;
 
       steps.push({
         id,

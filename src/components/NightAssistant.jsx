@@ -8,6 +8,7 @@ import {
   aliveNeighbors,
   byId,
   chefResults,
+  hasPendingNightChoice,
   diedThisNight,
   empathResults,
   fortuneResult,
@@ -20,6 +21,7 @@ import {
   nameOf,
   nightSteps,
   registrationRoles,
+  revealRoleOptions,
   roleName,
   suggestPingInfo,
   teamOf,
@@ -28,6 +30,7 @@ import {
 import { PlayerSelect, RoleAbility, RoleChip, RoleSelect } from "./ui.jsx";
 import { BmrDuskNotes, BmrStepBody, GOON_TRIGGER_STEPS, LunaticDemonInfo, bmrMarks, bmrSlots } from "./BMRNight.jsx";
 import { statusMarks } from "../state/BMR.js";
+import { CalculatedChoice } from "./CalculatedChoice.jsx";
 
 const SLOTS = {
   envenenador: ["target"],
@@ -146,6 +149,7 @@ export default function NightAssistant({ setPicker, onShow }) {
   const d = data[step?.id] ?? {};
   const libraryReceiver = step?.id === "bibliotecario" ? (step.holders ?? []).map((id) => byId(state, id)).find((p) => p?.alive) : null;
   const libraryZero = !!libraryReceiver && healthyLibraryZero(state, d, libraryReceiver);
+  const pendingCalculatedChoice = hasPendingNightChoice(state, step?.id);
   const bmr = state.scriptId === "bad-moon-rising";
   const patch = (p) => dispatch({ type: "NIGHT_DATA", stepId: step.id, patch: p });
   const stepKeys = bmr && step ? bmrSlots(state, step, d, n) : SLOTS[step?.id];
@@ -213,6 +217,7 @@ export default function NightAssistant({ setPicker, onShow }) {
 
   const go = (dir) => {
     if (gameEnded) return;
+    if (dir > 0 && pendingCalculatedChoice) return;
     if (dir > 0 && step?.id === "mayordomo" && step.active && !d.target) return;
     let j = idx + dir;
     while (j > 0 && j < steps.length - 1 && !steps[j].active) j += dir;
@@ -257,8 +262,9 @@ export default function NightAssistant({ setPicker, onShow }) {
             key={s.id}
             role="listitem"
             type="button"
-            disabled={gameEnded}
+            disabled={gameEnded || (i > idx && steps.slice(idx, i).some((s) => s.active && hasPendingNightChoice(state, s.id)))}
             onClick={() => {
+              if (i > idx && pendingCalculatedChoice) return;
               if (i > idx && step.id === "mayordomo" && step.active && !d.target) return;
               dispatch({ type: "NIGHT_GOTO", step: i, stepId: s.id });
             }}
@@ -321,11 +327,11 @@ export default function NightAssistant({ setPicker, onShow }) {
           <ChevronLeft />
         </Button>
         {isLast ? (
-          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} onClick={() => dispatch({ type: "START_DAY" })}>
+          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded || pendingCalculatedChoice} onClick={() => dispatch({ type: "START_DAY" })}>
             <Sun /> Comenzar Día {n}
           </Button>
         ) : (
-          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded || (step.id === "mayordomo" && step.active && !d.target)} onClick={() => go(1)}>
+          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded || pendingCalculatedChoice || (step.id === "mayordomo" && step.active && !d.target)} onClick={() => go(1)}>
             Siguiente <ChevronRight />
           </Button>
         )}
@@ -422,13 +428,12 @@ function ShowButton({ onShow, content, label = "Mostrar al jugador" }) {
 
 function RevealRoleSelect({ actor, subject, value, onChange }) {
   const { state } = useStore();
-  const impaired = isImpaired(actor);
-  const roles = registrationRoles(subject, state.scriptId);
-  if (!impaired && !roles) return null;
+  const roles = revealRoleOptions(state, actor, subject);
+  if (!roles) return null;
   return (
     <div className="flex flex-col gap-1">
       <span className="text-sm font-bold">Elegí el rol a mostrar:</span>
-      <RoleSelect label="Elegí el rol a mostrar:" roles={impaired ? scriptRoles(state.scriptId) : roles.filter((r) => scriptRoles(state.scriptId).includes(r))} value={value} placeholder="- elegir rol -" onChange={onChange} className="bg-pink text-black" selectClassName="bg-pink text-black" />
+      <RoleSelect label="Elegí el rol a mostrar:" roles={roles} value={value} placeholder="- elegir rol -" onChange={onChange} className="bg-pink text-black" selectClassName="bg-pink text-black" />
     </div>
   );
 }
@@ -637,7 +642,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
     case "criador": {
       const target = byId(state, d.target);
       const actor = holders.find((p) => p.death?.when === "noche" && p.death?.n === n) ?? alive[0];
-      const hasSelector = isImpaired(actor) || !!registrationRoles(target, state.scriptId);
+      const hasSelector = !!revealRoleOptions(state, actor, target);
       return (
         <>
           <Instruction>El Criador de Cuervos murió esta noche: despertalo.</Instruction>
@@ -681,6 +686,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
                 <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright">
                   <b>Resultado calculado:</b> <b>{empathResults(state, p.id).join(" / ")}</b>
                 </p>
+                <CalculatedChoice stepId="empatica" actorId={p.id} />
               </div>
             );
           })}
@@ -705,7 +711,10 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <ImpairedNote players={alive} />
           <SlotPicker {...sp} label="Jugador A" k="p1" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
           <SlotPicker {...sp} label="Jugador B" k="p2" showRole showRoleIcon highlight={false} filter={(p) => !holders.some((holder) => holder.id === p.id)} />
-            {real !== null && <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b className="uppercase">{real}</b></p>}
+          {real !== null && <>
+            <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b className="uppercase">{real}</b></p>
+            {alive.map((p) => <CalculatedChoice key={p.id} stepId="adivina" actorId={p.id} />)}
+          </>}
           {redHerringPlayers.length > 0 && (
             <div className="flex flex-col gap-2 border border-ink bg-blue-soft p-3">
               <div className="text-sm">
@@ -725,7 +734,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
 
     case "sepulturero": {
       const ex = byId(state, state.lastExecution?.id);
-      const hasSelector = isImpaired(alive[0]) || !!registrationRoles(ex, state.scriptId);
+      const hasSelector = !!revealRoleOptions(state, alive[0], ex);
       return (
         <>
           <Instruction>Despertá al Sepulturero. Mostrale la carta del rol del jugador{ex && <> (<b>{ex.name}</b>)</>} ejecutado hoy:</Instruction>
@@ -760,6 +769,7 @@ function StepBody({ step, d, patch, slot, setSlot, choose, onShow, holders, n })
           <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright">
             <b>Resultado calculado:</b> <b>{chefResults(state).join(" / ")}</b>
           </p>
+          {alive.map((p) => <CalculatedChoice key={p.id} stepId="chef" actorId={p.id} />)}
           <RegistrationNote state={state} playerIds={state.players.map((p) => p.id)} />
         </>
       );

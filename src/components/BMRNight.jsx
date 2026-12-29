@@ -23,7 +23,8 @@ import {
   teamOf,
 } from "../state/logic.js";
 import { exorcistBlocks, innkeeperSafe, outsidersInPlay, wokeTonight } from "../state/BMR.js";
-import { DeathResolver, ImpairedNote, Instruction, NumberDial, ShowButton, SlotPicker } from "./nightUi.jsx";
+import { DeathResolver, ImpairedNote, Instruction, ShowButton, SlotPicker } from "./nightUi.jsx";
+import { CalculatedChoice } from "./CalculatedChoice.jsx";
 import { PlayerSelect, RoleChip, RoleSelect } from "./ui.jsx";
 
 export const BMR_DEMONS = ["zombuul", "pukka", "shabaloth", "po"];
@@ -412,7 +413,7 @@ function ChambermaidStep({ state, d, patch, sp, onShow, holder, n }) {
   const picks = [d.p1, d.p2].filter(Boolean);
   const detail = picks.map((id) => ({ id, steps: wokeTonight(state, n, id) }));
   const real = detail.filter((x) => x.steps.length).length;
-  const value = d.override ?? real;
+  const value = state.nights[n]?.infoChoices?.chambermaid?.[holder.id]?.value;
   return (
     <>
       <Instruction>Despertá a la Sirvienta. Que señale a 2 jugadores vivos (no a ella). Mostrale con los dedos cuántos se despertaron esta noche por su propia habilidad.</Instruction>
@@ -427,13 +428,10 @@ function ChambermaidStep({ state, d, patch, sp, onShow, holder, n }) {
               </li>
             ))}
           </ul>
-          <div className="flex items-center justify-between gap-2">
-            <NumberDial value={value} onChange={(v) => patch({ override: v })} />
-            <ShowButton onShow={onShow} content={{ title: "Se despertaron", big: String(value), lines: [] }} label="Mostrar" />
-          </div>
-          <p className="text-xs text-ink-muted">
-            Real: {real}. No cuentan la info de Minions/Demonio ni el Demonio despertado por el Exorcista. Si salteaste pasos sin avanzar por ellos, ajustá el número.
-          </p>
+          <p className="self-start border border-ink bg-pink px-2 py-1 text-base text-on-bright"><b>Resultado calculado:</b> <b>{real}</b></p>
+          <CalculatedChoice stepId="chambermaid" actorId={holder.id} />
+          {value != null && <ShowButton onShow={onShow} content={{ title: "Se despertaron", big: String(value), lines: [] }} label="Mostrar" />}
+          <p className="text-xs text-ink-muted">No cuentan la info de Minions/Demonio ni el Demonio despertado por el Exorcista.</p>
         </>
       )}
       <ImpairedNote players={[holder]} />
@@ -749,7 +747,7 @@ function Regurgitate({ state, n }) {
             size="sm"
             variant="secondary"
             onClick={() => {
-              dispatch({ type: "REVIVE", id: p.id, text: `🤮 El Shabaloth regurgita a ${p.name}: vuelve a la vida.` });
+              dispatch({ type: "REVIVE", id: p.id, cause: "shabaloth", text: `🤮 El Shabaloth regurgita a ${p.name}: vuelve a la vida.` });
               dispatch({ type: "NIGHT_DATA", stepId: "shabaloth", patch: { regurgitated: p.id } });
             }}
           >
