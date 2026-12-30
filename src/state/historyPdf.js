@@ -302,6 +302,22 @@ const pdfColor = (value) => {
 const drawRect = (page, x, y, width, height, fill) => {
   page.push({ raw: pdfColor(fill) + " rg " + x + " " + y + " " + width + " " + height + " re f" });
 };
+const drawGoldMedal = (page, x, baseline) => {
+  // Medalla vectorial para que se vea también con las fuentes PDF estándar.
+  page.push({ raw: "0.72 0.16 0.16 rg " + (x + 1) + " " + (baseline - 6) + " m " + (x + 5) + " " + (baseline - 6) + " l " + (x + 4) + " " + (baseline + 1) + " l " + (x + 1) + " " + (baseline + 1) + " l h f" });
+  page.push({ raw: "0.15 0.32 0.62 rg " + (x + 5) + " " + (baseline - 6) + " m " + (x + 9) + " " + (baseline - 6) + " l " + (x + 8) + " " + (baseline + 1) + " l " + (x + 5) + " " + (baseline + 1) + " l h f" });
+  const cx = x + 5;
+  const cy = baseline + 3;
+  const radius = 4.5;
+  const curve = radius * 0.5522847498;
+  page.push({ raw: "0.965 0.765 0.267 rg 0.45 0.31 0.08 RG 0.7 w " +
+    (cx + radius) + " " + cy + " m " +
+    (cx + radius) + " " + (cy + curve) + " " + (cx + curve) + " " + (cy + radius) + " " + cx + " " + (cy + radius) + " c " +
+    (cx - curve) + " " + (cy + radius) + " " + (cx - radius) + " " + (cy + curve) + " " + (cx - radius) + " " + cy + " c " +
+    (cx - radius) + " " + (cy - curve) + " " + (cx - curve) + " " + (cy - radius) + " " + cx + " " + (cy - radius) + " c " +
+    (cx + curve) + " " + (cy - radius) + " " + (cx + radius) + " " + (cy - curve) + " " + (cx + radius) + " " + cy + " c B" });
+  page.push({ raw: "1 0.9 0.58 rg " + cx + " " + cy + " 1.1 1.1 re f" });
+};
 const addTextAt = (page, text, x, y, options = {}) => {
   const size = options.size || 9;
   const width = cleanPdfText(text).length * size * 0.52;
@@ -586,7 +602,11 @@ export function createHistoryPdf(records = [], generatedAt = Date.now()) {
   } else if (!summary.mvps.length) {
     add("No hubo jugadores que participaran y ganaran todas las partidas incluidas.", { gap: 12, x: 60 });
   } else {
-    summary.mvps.forEach((name) => add(name + " - jugó y ganó las " + summary.totalGames + " partidas.", { x: 60, color: "#166534" }));
+    summary.mvps.forEach((name) => {
+      if (y < 52) newPage();
+      drawGoldMedal(page, 61, y);
+      add(name + " — jugó y ganó las " + summary.totalGames + " partidas.", { x: 76, color: "#166534" });
+    });
     y -= 8;
   }
 

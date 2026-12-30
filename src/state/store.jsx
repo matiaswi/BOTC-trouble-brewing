@@ -1758,7 +1758,7 @@ function reduceState(state, action) {
         successor.formerRole = null;
         s.roleChanges = (s.roleChanges ?? []).filter((change) => !(change.playerId === successor.id && change.roleId === "diablillo" && change.night === s.night));
       }
-      night.data.diablillo = { ...attack, target: null, redirect: null, resolved: false, redirected: false, redirectTargetAliveAtResolution: null, victim: null, text: null, newDemon: null };
+      night.data.diablillo = { ...attack, target: null, redirect: null, resolved: false, redirected: false, redirectTargetAliveAtResolution: null, redirectVictimRoleAtResolution: null, victim: null, text: null, newDemon: null };
       delete night.actionIds?.diablillo;
       delete night.meta?.diablillo;
       syncNightDecision(s, "diablillo", night.data.diablillo, { target: null, resolved: false });

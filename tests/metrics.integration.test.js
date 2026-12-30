@@ -190,8 +190,14 @@ test("vivos al inicio se captura por fase e incluye al Zombuul con muerte aparen
   const lines = csv.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
   const header = lines[0].split(",");
   const day = lines.slice(1).map((line) => line.split(",")).find((row) => row[header.indexOf("fase")] === "D1");
+  assert.ok(header.includes("jugadores_vivos_al_inicio_asientos"));
+  assert.ok(header.includes("jugadores_muertos_asientos"));
+  assert.ok(header.includes("jugadores_ejecutados_asientos"));
+  assert.ok(!header.includes("jugadores_vivos_al_inicio"));
+  assert.ok(!header.includes("jugadores_muertos"));
+  assert.ok(!header.includes("jugadores_ejecutados"));
   assert.equal(day[header.indexOf("vivos_al_inicio")], "4");
-  assert.equal(day[header.indexOf("jugadores_vivos_al_inicio")], "P0|P1|P2|P3");
+  assert.equal(day[header.indexOf("jugadores_vivos_al_inicio_asientos")], "1|2|3|4");
   assert.equal(day[header.indexOf("vivos_al_final")], "3");
 });
 
@@ -526,6 +532,11 @@ test("los CSV guardan los estados del actor al actuar y en el orden solicitado",
   for (const name of ["acciones_diurnas.csv", "acciones_nocturnas.csv"]) {
     const file = files.find((f) => f.name === name);
     const header = file.data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
+    assert.ok(header.includes("partida_id"));
+    assert.ok(header.includes("actor_asiento"));
+    assert.ok(header.includes("objetivo_asiento"));
+    assert.ok(!header.includes("actor_jugador"));
+    assert.ok(!header.includes("objetivo_jugador"));
     const i = header.indexOf("actor_envenenado");
     assert.deepEqual(header.slice(i, i + 4), ["actor_envenenado", "actor_borracho", "actor_rol_borracho", "actor_sobrio"]);
     const row = file.data.split(/\r?\n/)[1].split(",");
@@ -678,6 +689,72 @@ test("los ataques del Demonio cuentan solo decisiones resueltas y distinguen las
   assert.deepEqual(demonAttackCounts({ nightActions: actions }), { total: 4, withDeath: 3 });
 });
 
+test("el detalle del ataque redirigido identifica a la víctima por su rol", () => {
+  let state = initialState();
+  state.players = ["diablillo", "alcalde", "cazador"].map((role, i) => ({
+    ...newPlayer(["Julián", "Marcos", "Lucía"][i], `id${i}`), role,
+  }));
+  // El dato debe corresponder al rol al resolver el ataque, aunque luego cambie.
+  state.players[2].role = "virgen";
+  state.scriptId = "trouble-brewing";
+  state.night = 1;
+  state.nights = {
+    1: {
+      data: { diablillo: {
+        target: "id1", redirect: "id2", resolved: true, redirected: true,
+        victim: "id2", redirectVictimRoleAtResolution: "cazador",
+        redirectTargetAliveAtResolution: true,
+      } },
+      meta: { diablillo: {
+        by: [{ id: "id0", role: "diablillo" }],
+        picks: { target: { id: "id1", role: "alcalde", alignment: "bien", alive: true, at: 1000 } },
+      } },
+      actionIds: { diablillo: { id0: "A0001" } },
+    },
+  };
+  const record = gameRecord(state);
+  const attack = record.nightActions.find((action) => action.step === "diablillo");
+  assert.equal(attack.detail, "muere el Cazador");
+  assert.equal(attack.target, 2, "el objetivo original sigue siendo el Alcalde");
+  assert.equal(attack.redirectTarget, 3, "el asiento redirigido se conserva en el registro interno");
+  const csv = exportFiles([record]).find((file) => file.name === "acciones_nocturnas.csv").data;
+  assert.match(csv, /muere el Cazador/);
+  assert.doesNotMatch(csv, /muere Lucía/);
+});
+
+test("los detalles de pase de Diablillo y borrachera del Posadero usan asientos", () => {
+  const state = initialState();
+  state.scriptId = "bad-moon-rising";
+  state.players = ["diablillo", "innkeeper", "po", "santo", "virgen"].map((role, i) => ({
+    ...newPlayer(["Julián", "Marcos", "Lucía", "Pato", "Ana"][i], `id${i}`), role,
+  }));
+  state.night = 1;
+  state.nights = {
+    1: {
+      data: {
+        diablillo: { target: "id0", resolved: true, victim: "id0", newDemon: "id2" },
+        innkeeper: { target: "id3", p2: "id4", drunk: "id4", sober: true },
+      },
+      meta: {
+        diablillo: {
+          by: [{ id: "id0", role: "diablillo" }],
+          picks: { target: { id: "id0", role: "diablillo", alignment: "mal", alive: true, at: 1000 } },
+        },
+        innkeeper: {
+          by: [{ id: "id1", role: "innkeeper" }],
+          picks: {
+            target: { id: "id3", role: "santo", alignment: "bien", alive: true, at: 1001 },
+            p2: { id: "id4", role: "virgen", alignment: "bien", alive: true, at: 1002 },
+          },
+        },
+      },
+    },
+  };
+  const actions = gameRecord(state).nightActions;
+  assert.equal(actions.find((action) => action.step === "diablillo").detail, "nuevo Diablillo: asiento 3");
+  assert.equal(actions.find((action) => action.step === "innkeeper" && action.slot === "p2").detail, "borracho: asiento 5");
+});
+
 test("la duración termina al aparecer la victoria y se renueva si se deshace", () => {
   const realNow = Date.now;
   let now = 1_000_000;
@@ -794,6 +871,12 @@ test("una partida registra elecciones, ejecuciones, victoria y los CSV con guía
     .replace(/^\uFEFF/, "").split(/\r?\n/)[0];
   assert.match(executionsHeader, /causa_de_la_no_muerte/);
   assert.doesNotMatch(executionsHeader, /causa_sin_muerte/);
+  for (const fileName of ["muertes.csv", "resurrecciones.csv", "ejecuciones.csv"]) {
+    const header = files.find((file) => file.name === fileName).data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
+    assert.ok(header.includes("partida_id"), `${fileName} debe conservar partida_id`);
+    assert.ok(header.includes("asiento"), `${fileName} debe conservar asiento`);
+    assert.ok(!header.includes("jugador"), `${fileName} ya no debe exportar jugador`);
+  }
   const guide = files.find((f) => f.name === "LEEME.txt").data;
   assert.match(guide, /\r\n\r\n\r\nCÓMO RELACIONAR LOS ARCHIVOS/);
   assert.match(guide, /\r\n\r\n\r\nCONTENIDO DE CADA CSV/);
@@ -811,10 +894,21 @@ test("una partida registra elecciones, ejecuciones, victoria y los CSV con guía
   const statusEvents = files.find((f) => f.name === "cambios_de_estado.csv").data.replace(/^\uFEFF/, "");
   assert.match(statusEvents, /envenenado,comienzo/);
   assert.doesNotMatch(statusEvents, /envenenado,fin/);
+  const statusEventHeader = statusEvents.split(/\r?\n/)[0].split(",");
+  assert.ok(statusEventHeader.includes("partida_id"));
+  assert.ok(statusEventHeader.includes("asiento"));
+  assert.ok(statusEventHeader.includes("fuente_asiento"));
+  assert.ok(!statusEventHeader.includes("jugador"));
+  assert.ok(!statusEventHeader.includes("fuente_jugador"));
   const statusPhases = files.find((f) => f.name === "estados_por_fase.csv").data.replace(/^\uFEFF/, "");
-  assert.match(statusPhases, /,N1,5,P4,Chef,Bien,Chef,Bien,0,1,,1,0,0,,0/);
-  assert.match(statusPhases, /,D1,5,P4,Chef,Bien,Chef,Bien,1,1,,1,0,0,,0/);
+  assert.ok(!statusPhases.split(/\r?\n/)[0].split(",").includes("jugador"));
+  assert.match(statusPhases, /,N1,5,Chef,Bien,Chef,Bien,0,1,,1,0,0,,0/);
+  assert.match(statusPhases, /,D1,5,Chef,Bien,Chef,Bien,1,1,,1,0,0,,0/);
   assert.match(guide, /estado_id/);
+  const roleChangesHeader = files.find((f) => f.name === "cambios_de_roles_y_alineacion.csv").data
+    .replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
+  assert.ok(roleChangesHeader.includes("asiento"));
+  assert.ok(!roleChangesHeader.includes("jugador"));
   assert.equal(state.log.filter((entry) => entry.at === "Fin").length, 1);
 });
 
@@ -843,17 +937,18 @@ test("los CSV de estados enlazan aplicaciones, finalizaciones y evaluación en e
 
   const files = exportFiles([gameRecord(state)]);
   const eventRows = files.find((file) => file.name === "cambios_de_estado.csv").data.replace(/^\uFEFF/, "").split(/\r?\n/);
-  assert.ok(eventRows.some((row) => row.includes(",N1,8,J7,Recluso,Bien,envenenado,comienzo,2,J1,Envenenador,Mal,")));
-  const poisonEnd = eventRows.find((row) => row.includes(",N2,8,J7,Recluso,Bien,envenenado,fin,2,J1,Envenenador,Mal,"));
+  assert.ok(eventRows.some((row) => row.includes(",N1,8,Recluso,Bien,envenenado,comienzo,2,Envenenador,Mal,")));
+  const poisonEnd = eventRows.find((row) => row.includes(",N2,8,Recluso,Bien,envenenado,fin,2,Envenenador,Mal,"));
   assert.ok(poisonEnd);
   assert.ok(poisonEnd.endsWith(",terminó la duración del efecto"));
   const phaseRows = files.find((file) => file.name === "estados_por_fase.csv").data.replace(/^\uFEFF/, "").split(/\r?\n/);
   assert.match(phaseRows[0], /envenenado_en_despertar_nocturno/);
   assert.match(phaseRows[0], /borracho_en_despertar_nocturno/);
   assert.doesNotMatch(phaseRows[0], /envenenado_en_paso_nocturno|borracho_en_paso_nocturno/);
-  assert.ok(phaseRows.some((row) => row.includes(",D1,8,J7,Recluso,Bien,Recluso,Bien,1,1,,1,0,0,,0")));
-  assert.ok(phaseRows.some((row) => row.includes(",D1,4,J3,Cazador,Bien,Cazador,Bien,0,1,,0,0,0,,0")));
-  assert.ok(phaseRows.some((row) => row.includes(",N2,3,J2,Sepulturero,Bien,Sepulturero,Bien,0,1,1,0,0,0,0,0")));
+  assert.ok(!phaseRows[0].split(",").includes("jugador"));
+  assert.ok(phaseRows.some((row) => row.includes(",D1,8,Recluso,Bien,Recluso,Bien,1,1,,1,0,0,,0")));
+  assert.ok(phaseRows.some((row) => row.includes(",D1,4,Cazador,Bien,Cazador,Bien,0,1,,0,0,0,,0")));
+  assert.ok(phaseRows.some((row) => row.includes(",N2,3,Sepulturero,Bien,Sepulturero,Bien,0,1,1,0,0,0,0,0")));
 });
 
 test("deshacer la ejecución elimina la muerte y la ejecución del registro", () => {
@@ -987,6 +1082,10 @@ test("el resumen PDF agrupa por nombre literal, cuenta roles iniciales y determi
   assert.equal(summary.players.find((player) => player.name === "Ana").colorTeam, "bien");
   assert.equal(summary.players.find((player) => player.name === "Ana Wi").colorTeam, "mal");
   assert.deepEqual(summary.rolePresence.map((item) => item.games), [4, 4]);
+  const pdfSource = Buffer.from(createHistoryPdf(games)).toString("latin1");
+  const pdfText = [...pdfSource.matchAll(/<([0-9A-F]+)> Tj/g)].map((match) => Buffer.from(match[1], "hex").toString("latin1")).join("\n");
+  assert.match(pdfText, /Ana - jugó y ganó las 4 partidas\./);
+  assert.equal((pdfSource.match(/0\.965 0\.765 0\.267 rg/g) ?? []).length, 1);
 });
 
 test("el color individual se decide por la alineación final mayoritaria y los empates son Bien", () => {

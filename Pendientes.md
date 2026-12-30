@@ -1,9 +1,5 @@
 
-
-
-
-
-- Ver el jugador_normalizado
+ 
 
 
 SIGUIENTES PASO:

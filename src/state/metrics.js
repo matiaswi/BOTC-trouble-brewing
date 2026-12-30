@@ -64,6 +64,11 @@ const KEY_RANK = { target: 0, p: 1, m: 2, c: 3, prev: 4 };
 const keyRank = (k) => (KEY_RANK[k] ?? KEY_RANK[k[0]] ?? 9) * 10 + (Number(k.slice(1)) || 0);
 
 const EFFECT_RESULT = { kill: "muere", none: "no muere", fool: "no muere (Bufón)", zombuul: "«muere» (Zombuul)" };
+const FEMININE_ROLE_IDS = new Set(["lavandera", "empatica", "adivina", "virgen", "mujer", "grandmother", "chambermaid", "tealady", "moonchild"]);
+const roleWithArticle = (roleId, roleName) => {
+  const label = roleName || ROLES[roleId]?.name || roleId || "rol desconocido";
+  return `${FEMININE_ROLE_IDS.has(roleId) ? "la" : "el"} ${label}`;
+};
 
 const INFORMATION_ROLES = new Set(["chef", "empatica", "lavandera", "bibliotecario", "investigador", "criador", "sepulturero"]);
 function informationResult(step, result, detail) {
@@ -96,7 +101,6 @@ function collectNightActions(state, seatOf) {
     ? { firstNight: BMR_FIRST_NIGHT, otherNights: BMR_OTHER_NIGHTS }
     : { firstNight: FIRST_NIGHT, otherNights: OTHER_NIGHTS };
   const byId = (id) => state.players.find((p) => p.id === id);
-  const nameOf = (id) => byId(id)?.name ?? "?";
   const roleLabel = (r) => ROLES[r]?.name ?? r ?? "";
   const rows = [];
   const nights = Object.keys(state.nights ?? {})
@@ -226,10 +230,13 @@ function collectNightActions(state, seatOf) {
           case "diablillo":
             if (d.newDemon && id === actor?.id) {
               result = "pase del Demonio";
-              detail = `nuevo Diablillo: ${nameOf(d.newDemon)}`;
+              detail = `nuevo Diablillo: asiento ${seatOf(d.newDemon) ?? "?"}`;
             } else if (d.resolved) {
               result = d.victim === id ? "muere" : d.victim ? "redirigido" : "no muere";
-              if (d.victim && d.victim !== id) detail = `muere ${nameOf(d.victim)}`;
+              if (d.victim && d.victim !== id) {
+                const victimRole = d.redirectVictimRoleAtResolution ?? byId(d.victim)?.role;
+                detail = `muere ${roleWithArticle(victimRole, roleLabel(victimRole))}`;
+              }
             }
             break;
           case "envenenador":
@@ -245,7 +252,7 @@ function collectNightActions(state, seatOf) {
             break;
           case "innkeeper":
             result = failed || d.drunk === actor?.id ? "sin efecto" : d.drunk === id ? "protegido y borracho" : "protegido";
-            if (d.drunk) detail = `borracho: ${nameOf(d.drunk)}`;
+            if (d.drunk) detail = `borracho: asiento ${seatOf(d.drunk) ?? "?"}`;
             break;
           case "sailor":
             result = failed ? "sin efecto" : d.drunk === id ? "borracho" : d.drunk ? "el Marinero queda borracho" : "";
@@ -612,6 +619,7 @@ export const roleLabel = (roleId) => (roleId ? (ROLES[roleId]?.name ?? roleId) :
 const typeLabel = (roleId) => (teamOfRole(roleId) ? TEAMS[teamOfRole(roleId)].label : "");
 const seatName = (g, seat) => (seat ? (g.players[seat - 1]?.name ?? "") : "");
 const seatNames = (g, seats) => seats.map((s) => seatName(g, s)).join(CSV_LIST_SEPARATOR);
+const seatNumbers = (seats) => seats.filter((seat) => Number.isInteger(seat) && seat > 0).join(CSV_LIST_SEPARATOR);
 const nightLabel = (night) => (night == null ? "" : night ? "Noche" : "Día");
 const STAGE_LABEL = { Prep: "Preparación", Fin: "Fin" };
 export const eventPhase = (e) => (e.n != null ? phaseName(e.night, e.n) : (STAGE_LABEL[e.stage] ?? e.stage ?? ""));
@@ -724,12 +732,12 @@ const PHASE_COLUMNS = [
   ["fin", (g, ph) => isoLocalSec(ph.at && ph.ms != null ? ph.at + ph.ms : null)],
   ["duracion_seg", (g, ph) => secondsOf(ph.ms)],
   ["vivos_al_inicio", (g, ph) => ph.aliveAtStart],
-  ["jugadores_vivos_al_inicio", (g, ph) => seatNames(g, ph.aliveAtStartSeats ?? [])],
+  ["jugadores_vivos_al_inicio_asientos", (g, ph) => seatNumbers(ph.aliveAtStartSeats ?? [])],
   ["vivos_al_final", (g, ph) => ph.aliveAtEnd],
   ["cantidad_muertes", (g, ph) => ph.deaths.length],
   ["cantidad_resurrecciones", (g, ph) => ph.revivals],
-  ["jugadores_muertos", (g, ph) => seatNames(g, ph.deaths.map((d) => d.seat))],
-  ["jugadores_ejecutados", (g, ph) => seatNames(g, ph.executions.map((e) => e.seat))],
+  ["jugadores_muertos_asientos", (g, ph) => seatNumbers(ph.deaths.map((d) => d.seat))],
+  ["jugadores_ejecutados_asientos", (g, ph) => seatNumbers(ph.executions.map((e) => e.seat))],
   ["cantidad_acciones_nocturnas", (g, ph) => ph.actions ?? ""],
   ["cantidad_eventos", (g, ph) => (g.events ? ph.events : "")],
 ];
@@ -777,13 +785,11 @@ const STATUS_EVENT_COLUMNS = [
   ["estado_id", (g, event) => event.statusId],
   ["fase", (g, event) => event.phase],
   ["asiento", (g, event) => event.seat],
-  ["jugador", (g, event) => event.playerName || seatName(g, event.seat)],
   ["rol", (g, event) => roleLabel(event.role)],
   ["equipo", (g, event) => alignmentLabel(event.alignment)],
   ["estado_tipo", (g, event) => event.type],
   ["estado_hito", (g, event) => event.event],
   ["fuente_asiento", (g, event) => event.sourceSeat ?? ""],
-  ["fuente_jugador", (g, event) => event.sourceName ?? ""],
   ["fuente_rol", (g, event) => roleLabel(event.sourceRole)],
   ["fuente_equipo", (g, event) => alignmentLabel(event.sourceAlignment)],
   ["causa", (g, event) => event.cause ?? ""],
@@ -793,7 +799,6 @@ const STATUS_PHASE_COLUMNS = [
   ["partida_id", (g) => g.id],
   ["fase", (g, row) => row.phase],
   ["asiento", (g, row) => row.seat],
-  ["jugador", (g, row) => row.name],
   ["rol_al_inicio_de_fase", (g, row) => roleLabel(row.role)],
   ["equipo_al_inicio_de_fase", (g, row) => alignmentLabel(row.alignment)],
   ["rol_al_final_de_fase", (g, row) => roleLabel(row.roleAtEnd)],
@@ -813,7 +818,6 @@ const DEATH_COLUMNS = [
   ["orden_muerte", (g, d) => d.index],
   ["fase", (g, d) => `${d.night ? "N" : "D"}${d.n}`],
   ["asiento", (g, d) => d.seat],
-  ["jugador", (g, d) => seatName(g, d.seat)],
   ["rol_al_morir", (g, d) => roleLabel(d.role)],
   ["tipo_rol_al_morir", (g, d) => TEAMS[d.roleType]?.label ?? typeLabel(d.role)],
   ["equipo_al_morir", (g, d) => goodLabel(d.good)],
@@ -826,7 +830,6 @@ const RESURRECTION_COLUMNS = [
   ["orden_resurreccion", (g, r) => r.index],
   ["orden_muerte_resucitada", (g, r) => r.deathOrder ?? ""],
   ["asiento", (g, r) => r.seat],
-  ["jugador", (g, r) => seatName(g, r.seat)],
   ["fase", (g, r) => `${r.night ? "N" : "D"}${r.n}`],
   ["rol_al_resucitar", (g, r) => roleLabel(r.role)],
   ["tipo_rol_al_resucitar", (g, r) => TEAMS[r.roleType]?.label ?? typeLabel(r.role)],
@@ -839,7 +842,6 @@ const EXECUTION_COLUMNS = [
   ["orden_ejecucion", (g, e) => e.index],
   ["fase", (g, e) => `D${e.day}`],
   ["asiento", (g, e) => e.seat],
-  ["jugador", (g, e) => seatName(g, e.seat)],
   ["rol_al_ejecutar", (g, e) => roleLabel(e.role)],
   ["tipo_rol_al_ejecutar", (g, e) => TEAMS[e.roleType]?.label ?? typeLabel(e.role)],
   ["equipo_al_ejecutar", (g, e) => goodLabel(e.good)],
@@ -856,7 +858,6 @@ const ACTION_COLUMNS = [
   ["rol_que_origina_la_accion", (g, a) => roleLabel(a.step)],
   ["actor_asiento", (g, a) => a.actor ?? ""],
   ["actor_rol", (g, a) => roleLabel(a.actorRole)],
-  ["actor_jugador", (g, a) => seatName(g, a.actor)],
   ["actor_tipo", (g, a) => typeLabel(a.actorRole)],
   ["actor_equipo", (g, a) => alignmentLabel(a.actorAlignment)],
   ["actor_envenenado", (g, a) => actorFlag(a, "poisoned")],
@@ -867,7 +868,6 @@ const ACTION_COLUMNS = [
     ? `señalado ${a.slot.slice(1)}` : slotLabel(a.slot)],
   ["objetivo_asiento", (g, a) => a.target ?? ""],
   ["objetivo_rol", (g, a) => roleLabel(a.targetRole)],
-  ["objetivo_jugador", (g, a) => seatName(g, a.target)],
   ["objetivo_tipo", (g, a) => typeLabel(a.targetRole)],
   ["objetivo_equipo", (g, a) => alignmentLabel(a.targetAlignment)],
   ["objetivo_vivo", (g, a) => yesNo(a.targetAlive)],
@@ -894,7 +894,6 @@ const DAY_ACTION_COLUMNS = [
   ["rol_que_origina_la_accion", (g, a) => roleLabel(a.step)],
   ["actor_asiento", (g, a) => a.actor ?? ""],
   ["actor_rol", (g, a) => roleLabel(a.actorRole)],
-  ["actor_jugador", (g, a) => seatName(g, a.actor)],
   ["actor_tipo", (g, a) => typeLabel(a.actorRole)],
   ["actor_equipo", (g, a) => alignmentLabel(a.actorAlignment)],
   ["actor_envenenado", (g, a) => actorFlag(a, "poisoned")],
@@ -904,7 +903,6 @@ const DAY_ACTION_COLUMNS = [
   ["eleccion", (g, a) => a.choice ?? ""],
   ["objetivo_asiento", (g, a) => a.target ?? ""],
   ["objetivo_rol", (g, a) => roleLabel(a.targetRole)],
-  ["objetivo_jugador", (g, a) => seatName(g, a.target)],
   ["objetivo_tipo", (g, a) => typeLabel(a.targetRole)],
   ["objetivo_equipo", (g, a) => alignmentLabel(a.targetAlignment)],
   ["objetivo_vivo", (g, a) => yesNo(a.targetAlive)],
@@ -926,7 +924,6 @@ const PLAYER_CHANGE_COLUMNS = [
   ["partida_id", (g) => g.id],
   ["orden", (g, c) => c.index],
   ["asiento", (g, c) => c.seat],
-  ["jugador", (g, c) => seatName(g, c.seat)],
   ["tipo_cambio", (g, c) => c.kind],
   ["fase", (g, c) => `${c.night ? "N" : "D"}${c.n}`],
   ["rol_anterior", (g, c) => roleLabel(c.fromRole)],
@@ -943,9 +940,9 @@ const TABLES = [
   { file: "partidas.csv", columns: GAME_COLUMNS, rows: (g) => [g], description: "Una fila por partida: script, moderador, lugar, tiempos, resultado, cantidades, Demonio y bluffs." },
   { file: "jugadores.csv", columns: PLAYER_COLUMNS, rows: (g) => g.players, description: "Una fila por jugador y partida: asiento, roles, tipos de rol y alineaciones iniciales y finales, datos de preparación y si terminó vivo." },
   { file: "fases.csv", columns: PHASE_COLUMNS, rows: (g, x) => x.phases, description: "Una fila por noche o día: inicio, fin, duración, vivos al comienzo y al final, muertes, ejecuciones, acciones y eventos." },
-  { file: "muertes.csv", columns: DEATH_COLUMNS, rows: (g, x) => numbered(x.deaths), description: "Una fila por muerte: jugador, fase, rol, equipo, causa y muerte falsa. Un jugador puede figurar más de una vez." },
-  { file: "resurrecciones.csv", columns: RESURRECTION_COLUMNS, rows: (g, x) => numbered(x.resurrections), description: "Una fila por resurrección: muerte vinculada, jugador, fase, rol, tipo y equipo al resucitar, y causa." },
-  { file: "ejecuciones.csv", columns: EXECUTION_COLUMNS, rows: (g) => numbered(g.executions ?? []), description: "Una fila por ejecución, incluso si el jugador no muere. Incluye su rol, tipo y equipo antes de ejecutar, y el resultado." },
+  { file: "muertes.csv", columns: DEATH_COLUMNS, rows: (g, x) => numbered(x.deaths), description: "Una fila por muerte: asiento, fase, rol, equipo, causa y muerte falsa. Un asiento puede figurar más de una vez." },
+  { file: "resurrecciones.csv", columns: RESURRECTION_COLUMNS, rows: (g, x) => numbered(x.resurrections), description: "Una fila por resurrección: muerte vinculada, asiento, fase, rol, tipo y equipo al resucitar, y causa." },
+  { file: "ejecuciones.csv", columns: EXECUTION_COLUMNS, rows: (g) => numbered(g.executions ?? []), description: "Una fila por ejecución, incluso si el jugador no muere. Incluye el asiento, su rol, tipo y equipo antes de ejecutar, y el resultado." },
   { file: "acciones_nocturnas.csv", columns: ACTION_COLUMNS, rows: (g) => g.nightActions ?? [], description: "Una fila por elección u objetivo nocturno: actor, sobriedad, objetivo, resultado y detalle. Puede incluir acciones sin efecto o sin objetivo." },
   { file: "acciones_diurnas.csv", columns: DAY_ACTION_COLUMNS, rows: (g) => numbered(g.dayActions ?? []), description: "Una fila por acción de habilidad de día: Cazador, Virgen, Hija de la Luna, Chismoso y Tinker cuando se registran. Conserva el estado del actor y del objetivo al decidir." },
   { file: "eventos.csv", columns: EVENT_COLUMNS, rows: (g) => numbered(g.events ?? []), description: "Una fila por mensaje del historial, en orden cronológico: fase y texto." },

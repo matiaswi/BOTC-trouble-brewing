@@ -916,6 +916,9 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
       victim: victimId ?? null,
       text,
       redirected: wasRedirected,
+      redirectVictimRoleAtResolution: wasRedirected && victimId
+        ? state.players.find((player) => player.id === victimId)?.role ?? null
+        : null,
       redirectTargetAliveAtResolution: wasRedirected ? !!redirected && isAliveReally(redirected) : null,
     });
     if (victimId) dispatch({ type: "KILL", id: victimId, cause: "demonio" });
@@ -931,6 +934,7 @@ function ImpStep({ state, d, slot, setSlot, choose, patch, holders, onShow, n })
     const nd = minions.length ? (newDemon ?? sortedMinions[0]?.id) : null;
     if (minions.length && !nd) return;
     patch({ resolved: true, victim: imp.id, newDemon: nd, redirected: wasRedirected,
+      redirectVictimRoleAtResolution: wasRedirected ? imp.role : null,
       redirectTargetAliveAtResolution: wasRedirected ? !!redirected && isAliveReally(redirected) : null,
       text: nd ? `${imp.name} se atacó a sí mismo. ${nameOf(state, nd)} es el nuevo Diablillo.`
         : `${imp.name} se atacó a sí mismo. No hay ningún Minion vivo para convertirse en Diablillo.` });
