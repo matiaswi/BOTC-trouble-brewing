@@ -70,6 +70,25 @@ test("las fases conservan su tipo y suman bien las duraciones de noche y día", 
   assert.deepEqual(phaseRows.map((row) => row[phaseHeader.indexOf("duracion_seg")]), ["60", "120", "120"]);
 });
 
+test("partidas.csv exporta el rol y los bluffs de cada Minion sin columnas de nombre redundantes", () => {
+  const record = {
+    id: "partida-minions", scriptName: "Trouble Brewing + Buchón", players: [
+      { seat: 1, name: "Lucía", startRole: "envenenador", finalRole: "envenenador", startGood: false, finalGood: false, alive: true },
+    ],
+    setup: { minionRecipients: [{ seat: 1, role: "envenenador", bluffs: ["chef", "virgen", "monje"] }] },
+    phases: [], deaths: [], resurrections: [], executions: [], events: [], nightActions: [], dayActions: [],
+  };
+  const csv = exportFiles([record]).find((file) => file.name === "partidas.csv").data.replace(/^\uFEFF/, "");
+  const [headerLine, rowLine] = csv.trim().split(/\r?\n/);
+  const header = headerLine.split(",");
+  const row = rowLine.split(",");
+  assert.equal(header.some((column) => /^(?:\d+_minion|minion_\d+)_jugador$/.test(column)), false);
+  assert.equal(row[header.indexOf("minion_1_rol")], "Envenenador");
+  assert.equal(row[header.indexOf("minion_1_bluff_1")], "Chef");
+  assert.equal(row[header.indexOf("minion_1_bluff_2")], "Virgen");
+  assert.equal(row[header.indexOf("minion_1_bluff_3")], "Monje");
+});
+
 test("eventos.csv omite numero_fase y conserva la fase completa", () => {
   const record = gameRecord({
     scriptId: "trouble-brewing",
@@ -778,12 +797,12 @@ test("una partida registra elecciones, ejecuciones, victoria y los CSV con guía
   assert.match(guide, /\r\n\r\n\r\nCONTENIDO DE CADA CSV/);
   assert.match(guide, /Partidas incluidas: 1/);
   assert.match(guide, /jugadores\.csv — 7 filas de datos/);
-  assert.match(guide, /partida_id \+ asiento/);
+  assert.match(guide, /partida_id \+ asiento\./);
   assert.match(guide, /CÓMO RELACIONAR LOS ARCHIVOS\r\n\r\npartida_id/);
   const relationSection = guide.split("CÓMO RELACIONAR LOS ARCHIVOS")[1].split("CONTENIDO DE CADA CSV")[0].trim();
   assert.deepEqual(relationSection.split("\r\n"), [
     "partida_id identifica una partida y permite cruzar las 12 tablas.",
-    "Para cruzar jugadores, usá partida_id + asiento o partida_id + nombre.",
+    "Para cruzar jugadores, usá partida_id + asiento.",
     "Para relacionar muertes con fases, usá partida_id + fase.",
     "Los indicadores booleanos usan 1 = sí y 0 = no.",
   ]);

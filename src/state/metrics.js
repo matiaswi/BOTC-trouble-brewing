@@ -645,9 +645,8 @@ function minionRecipientsOf(g) {
 function minionColumns(count) {
   return Array.from({ length: count }, (_, i) => {
     const recipient = (g) => minionRecipientsOf(g)[i];
-    const prefix = `${i + 1}_minion`;
+    const prefix = `minion_${i + 1}`;
     return [
-      [`${prefix}_jugador`, (g) => seatName(g, recipient(g)?.seat)],
       [`${prefix}_rol`, (g) => roleLabel(recipient(g)?.role)],
       ...[0, 1, 2].map((b) => [`${prefix}_bluff_${b + 1}`, (g) => roleLabel(recipient(g)?.bluffs?.[b])]),
     ];
@@ -934,7 +933,7 @@ const numbered = (list) => list.map((item, i) => ({ ...item, index: i + 1 }));
 /** Tablas del ZIP, en el orden en que conviene leerlas. */
 const TABLES = [
   { file: "partidas.csv", columns: GAME_COLUMNS, rows: (g) => [g], description: "Una fila por partida: script, moderador, lugar, tiempos, resultado, cantidades, Demonio y bluffs." },
-  { file: "jugadores.csv", columns: PLAYER_COLUMNS, rows: (g) => g.players, description: "Una fila por jugador y partida: asiento, roles y equipos inicial/final, victoria, vida, ejecución y contadores personales." },
+  { file: "jugadores.csv", columns: PLAYER_COLUMNS, rows: (g) => g.players, description: "Una fila por jugador y partida: asiento, roles, tipos de rol y alineaciones iniciales y finales, datos de preparación y si terminó vivo." },
   { file: "fases.csv", columns: PHASE_COLUMNS, rows: (g, x) => x.phases, description: "Una fila por noche o día: inicio, fin, duración, vivos al comienzo y al final, muertes, ejecuciones, acciones y eventos." },
   { file: "muertes.csv", columns: DEATH_COLUMNS, rows: (g, x) => numbered(x.deaths), description: "Una fila por muerte: jugador, fase, rol, equipo, causa y muerte falsa. Un jugador puede figurar más de una vez." },
   { file: "resurrecciones.csv", columns: RESURRECTION_COLUMNS, rows: (g, x) => numbered(x.resurrections), description: "Una fila por resurrección: muerte vinculada, jugador, fase, rol, tipo y equipo al resucitar, y causa." },
@@ -976,7 +975,7 @@ export function exportFiles(records) {
     "CÓMO RELACIONAR LOS ARCHIVOS",
     "",
     `partida_id identifica una partida y permite cruzar las ${csvFiles.length} tablas.`,
-    "Para cruzar jugadores, usá partida_id + asiento o partida_id + nombre.",
+    "Para cruzar jugadores, usá partida_id + asiento.",
     "Para relacionar muertes con fases, usá partida_id + fase.",
     "Los indicadores booleanos usan 1 = sí y 0 = no.",
     "",
