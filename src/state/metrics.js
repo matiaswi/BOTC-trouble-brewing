@@ -179,6 +179,10 @@ function collectNightActions(state, seatOf) {
               : base.actionId,
           slot,
           target: seatOf(id),
+          redirected: recordedStep === "diablillo" && !!d.redirected,
+          redirectTarget: recordedStep === "diablillo" ? seatOf(d.redirect) : null,
+          redirectTargetAlive: recordedStep === "diablillo" && typeof d.redirectTargetAliveAtResolution === "boolean"
+            ? d.redirectTargetAliveAtResolution : null,
           targetRole: id ? (pick?.role ?? byId(id)?.role ?? null) : null,
           targetAlignment: pick?.alignment ?? null,
           targetAlive: pick ? pick.alive : null,
@@ -458,6 +462,10 @@ export function gameRecord(state) {
       role: r.role, roleType: r.roleType, alignment: r.alignment, cause: r.cause,
     })).filter((r) => r.seat),
     phases,
+    nightWakes: Object.entries(state.nights ?? {}).flatMap(([night, data]) =>
+      Object.entries({ ...(data?.woke ?? {}), ...(data?.statsWakes ?? {}) }).flatMap(([step, playerIds]) =>
+        (playerIds ?? []).map((id) => ({ night: Number(night), step, seat: seatOf(id) }))))
+      .filter((wake) => wake.seat),
     players,
     deaths,
     nightActions: collectNightActions(state, seatOf),

@@ -430,6 +430,23 @@ function recordNightStatusCheck(state, stepId) {
   }
 }
 
+// Registro estadístico separado de "woke", que se usa en la lógica de la Camarera.
+function recordNightWakeMetrics(state, snapshot, nightNumber, fromIndex, toIndex, steps) {
+  const night = state.nights?.[nightNumber];
+  if (!night) return;
+  night.statsWakes ??= {};
+  for (let index = fromIndex; index < toIndex; index++) {
+    const step = steps[index];
+    if (!step?.active || !step.holders?.length) continue;
+    if (state.scriptId === "bad-moon-rising" && step.role && BMR_NON_WAKING.has(step.role)) continue;
+    if (step.role && isDemon({ role: step.role }) &&
+      night.data?.exorcist?.target === step.holders[0]) continue;
+    const awake = step.holders.filter((id) => isAliveReally(byId(snapshot, id)));
+    if (!awake.length) continue;
+    night.statsWakes[step.id] = [...new Set([...(night.statsWakes[step.id] ?? []), ...awake])];
+  }
+}
+
 function snapshotPukkaChoice(s, actor, target) {
   const night = s.nights[s.night];
   if (!night || !actor || !target) return;
@@ -1316,6 +1333,7 @@ function reduceState(state, action) {
         const steps = nightSteps(state, s.night);
         const from = Math.max(0, steps.findIndex((step) => step.id === s.nights[s.night].stepId));
         const to = Math.min(action.step, steps.length);
+        recordNightWakeMetrics(s, state, s.night, from, to, steps);
         const woke = s.nights[s.night].woke ??= {};
         for (let index = from; index < to; index++) {
           const step = steps[index];
@@ -1324,6 +1342,11 @@ function reduceState(state, action) {
             woke[step.id] = step.holders.filter((id) => isAliveReally(byId(state, id)));
           }
         }
+      } else {
+        const steps = nightSteps(state, s.night);
+        const from = Math.max(0, steps.findIndex((step) => step.id === s.nights[s.night].stepId));
+        const to = Math.min(action.step, steps.length);
+        recordNightWakeMetrics(s, state, s.night, from, to, steps);
       }
       s.nights[s.night].step = action.step;
       s.nights[s.night].stepId = action.stepId ?? null;
@@ -1346,11 +1369,14 @@ function reduceState(state, action) {
       s.nights[s.night] ??= { step: 0, data: {} };
       if (s.scriptId === "bad-moon-rising") {
         const leaving = steps[index];
+        recordNightWakeMetrics(s, state, s.night, index, next, steps);
         if (leaving?.active && leaving.role && !BMR_NON_WAKING.has(leaving.role) &&
           !(isDemon({ role: leaving.role }) && s.nights[s.night].data.exorcist?.target === leaving.holders?.[0])) {
           const woke = s.nights[s.night].woke ??= {};
           woke[leaving.id] = leaving.holders.filter((id) => isAliveReally(byId(s, id)));
         }
+      } else {
+        recordNightWakeMetrics(s, state, s.night, index, next, steps);
       }
       s.nights[s.night].step = next;
       s.nights[s.night].stepId = steps[next].id;
@@ -1732,7 +1758,7 @@ function reduceState(state, action) {
         successor.formerRole = null;
         s.roleChanges = (s.roleChanges ?? []).filter((change) => !(change.playerId === successor.id && change.roleId === "diablillo" && change.night === s.night));
       }
-      night.data.diablillo = { ...attack, target: null, redirect: null, resolved: false, redirected: false, victim: null, text: null, newDemon: null };
+      night.data.diablillo = { ...attack, target: null, redirect: null, resolved: false, redirected: false, redirectTargetAliveAtResolution: null, victim: null, text: null, newDemon: null };
       delete night.actionIds?.diablillo;
       delete night.meta?.diablillo;
       syncNightDecision(s, "diablillo", night.data.diablillo, { target: null, resolved: false });

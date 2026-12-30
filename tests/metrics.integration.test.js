@@ -983,7 +983,63 @@ test("el resumen PDF agrupa por nombre literal, cuenta roles iniciales y determi
   assert.deepEqual(summary.mvps, ["Ana"]);
   assert.equal(summary.players.length, 2);
   assert.equal(summary.players.find((player) => player.name === "Ana Wi").wins, 1);
+  assert.equal(summary.players.find((player) => player.name === "Ana").colorTeam, "bien");
+  assert.equal(summary.players.find((player) => player.name === "Ana Wi").colorTeam, "mal");
   assert.deepEqual(summary.rolePresence.map((item) => item.games), [4, 4]);
+});
+
+test("el color individual se decide por la alineación final mayoritaria y los empates son Bien", () => {
+  const records = [true, false, true, false].map((finalGood, index) => ({
+    players: [
+      { seat: 1, name: "Ari", startRole: "chef", finalGood },
+      { seat: 2, name: "Sol", startRole: "soldado", finalGood: index < 2 },
+    ],
+  }));
+  const players = Object.fromEntries(aggregateHistory(records).players.map((player) => [player.name, player]));
+  assert.equal(players.Ari.finalGoodGames, 2);
+  assert.equal(players.Ari.finalEvilGames, 2);
+  assert.equal(players.Ari.colorTeam, "bien");
+  assert.equal(players.Sol.finalGoodGames, 2);
+  assert.equal(players.Sol.finalEvilGames, 2);
+  assert.equal(players.Sol.colorTeam, "bien");
+
+  const evilMajority = aggregateHistory([
+    { players: [{ seat: 1, name: "Ari", startRole: "chef", finalGood: false }] },
+    { players: [{ seat: 1, name: "Ari", startRole: "chef", finalGood: false }] },
+    { players: [{ seat: 1, name: "Ari", startRole: "chef", finalGood: true }] },
+  ]).players[0];
+  assert.equal(evilMajority.colorTeam, "mal");
+});
+
+test("el PDF calcula los Forasteros promedio por partida con la bolsa inicial", () => {
+  const records = [
+    { players: [{ seat: 1, name: "Ana", startRole: "santo" }] },
+    { players: [
+      { seat: 1, name: "Ana", startRole: "santo" },
+      { seat: 2, name: "Nico", startRole: "borracho" },
+      { seat: 3, name: "Paz", startRole: "recluso" },
+    ] },
+  ];
+  assert.equal(aggregateHistory(records).averageForasterosPerGame, 2);
+  const pdf = createHistoryPdf(records);
+  const content = new TextDecoder().decode(pdf);
+  assert.match(content, /466F7261737465726F732070726F6D6564696F20706F722070617274696461/);
+});
+
+test("roles ausentes considera los scripts jugados y roles asignados durante cambios", () => {
+  const summary = aggregateHistory([
+    {
+      script: "trouble-brewing",
+      players: [{ seat: 1, name: "Ana", startRole: "chef", finalRole: "investigador" }],
+      playerChanges: [{ seat: 1, fromRole: "chef", toRole: "investigador" }],
+    },
+    { script: "bad-moon-rising", players: [{ seat: 1, name: "Nico", startRole: "po", finalRole: "po" }] },
+  ]);
+  assert.equal(summary.absentRoles.includes("chef"), false);
+  assert.equal(summary.absentRoles.includes("investigador"), false);
+  assert.equal(summary.absentRoles.includes("po"), false);
+  assert.equal(summary.absentRoles.includes("zombuul"), true);
+  assert.equal(summary.absentRoles.includes("mayordomo"), false);
 });
 
 test("el PDF de historial es válido y contiene el resumen y la sección de MVPs", () => {
@@ -1006,6 +1062,9 @@ test("el PDF de historial es válido y contiene el resumen y la sección de MVPs
   assert.match(renderedText, /ESTADÍSTICAS/);
   assert.match(renderedText, /Roles m.s presentes/);
   assert.match(renderedText, /Eventos destacados/);
+  assert.match(renderedText, /Generado: 27\/12\/2026, 21:11:08/);
+  assert.match(renderedText, /No hay MVPs porque se jugaron menos de 4 partidas\./);
+  assert.doesNotMatch(renderedText, /Partidas incluidas:/);
   assert.match(renderedText, /100%/);
   assert.doesNotMatch(renderedText, /Los porcentajes de victorias usan como denominador/);
   assert.doesNotMatch(renderedText, /Los jugadores se agrupan por el nombre escrito/);
@@ -1056,4 +1115,87 @@ test("eventos destacados omite muertes aparentes del Zombuul y resurrecciones co
   assert.equal(labels.includes("Muertes aparentes del Zombuul"), false);
   assert.equal(labels.includes("Resurrecciones"), false);
   assert.equal(labels.includes("Diablillo se suicidó"), true);
+});
+
+test("eventos destacados conserva con cero Santo, ataques sin muerte y victoria del Alcalde", () => {
+  const summary = aggregateHistory([
+    {
+      winner: "mal",
+      reason: "El Santo (Nico) fue ejecutado.",
+      players: [], executions: [{ role: "santo", effect: "kill" }],
+      nightActions: [
+        { step: "diablillo", slot: "target", result: "no muere", targetAlive: true },
+        { step: "diablillo", slot: "target", result: "no muere", targetAlive: false },
+        { step: "diablillo", slot: "target", result: "redirigido", redirected: true, redirectTargetAlive: true },
+        { step: "diablillo", slot: "target", result: "no muere", redirected: true, redirectTargetAlive: false },
+        { step: "diablillo", slot: "target", result: "redirigido", detail: "muere Lucía" },
+      ],
+    },
+    {
+      winner: "bien",
+      reason: "Quedaron 3 jugadores vivos al final del día sin ocurrir ninguna ejecución, siendo el Alcalde (Ana) uno de ellos.",
+      players: [], executions: [], nightActions: [],
+    },
+    { winner: "bien", reason: "El Demonio está muerto.", players: [], executions: [], nightActions: [] },
+  ]);
+  const events = Object.fromEntries(summary.featuredEvents.map((event) => [event.label, event]));
+  assert.equal(events["Ejecución del Santo y subsiguiente victoria del Mal"].count, 1);
+  assert.equal(events["Ejecución del Santo y subsiguiente victoria del Mal"].gamesWithEvent, 1);
+  assert.equal(events["Ataques del Demonio redirigidos por el Alcalde a otro jugador vivo"].count, 2);
+  assert.equal(events["Ataques del Demonio que NO causaron muerte (por tener protección)"].count, 1);
+  assert.equal(events["Ataques del Demonio que NO causaron muerte (por atacar a jugador muerto)"].count, 1);
+  assert.equal(events["Victoria del Bien a través de la habilidad del Alcalde"].count, 1);
+  assert.equal(events["Victoria del Bien a través de la habilidad del Alcalde"].gamesWithEvent, 1);
+
+  const executionSummary = aggregateHistory([{
+    winner: "bien",
+    players: [],
+    executions: [
+      { role: "diablillo", roleType: "demonio", effect: "kill", good: false },
+      { role: "envenenador", roleType: "minion", effect: "kill", good: false },
+      { role: "chef", roleType: "civil", effect: "kill", good: true },
+      { role: "soldado", roleType: "civil", effect: "none", good: true },
+    ],
+    nightActions: [],
+  }]);
+  const executionEvents = Object.fromEntries(executionSummary.featuredEvents.map((event) => [event.label, event.count]));
+  assert.equal(executionEvents["Demonio ejecutado"], 1);
+  assert.equal(executionEvents["Jugador ejecutado del equipo del Mal"], 2);
+  assert.equal(executionEvents["Jugador ejecutado del equipo del Bien"], 1);
+
+  const zeroSummary = aggregateHistory([{ winner: "mal", players: [], executions: [], nightActions: [] }]);
+  const zeroEvents = Object.fromEntries(zeroSummary.featuredEvents.map((event) => [event.label, event.count]));
+  assert.equal(zeroEvents["Ejecución del Santo y subsiguiente victoria del Mal"], 0);
+  assert.equal(zeroEvents["Ataques del Demonio redirigidos por el Alcalde a otro jugador vivo"], 0);
+  assert.equal(zeroEvents["Demonio ejecutado"], 0);
+  assert.equal(zeroEvents["Jugador ejecutado del equipo del Mal"], 0);
+  assert.equal(zeroEvents["Jugador ejecutado del equipo del Bien"], 0);
+  assert.equal(zeroEvents["Ataques del Demonio que NO causaron muerte (por tener protección)"], 0);
+  assert.equal(zeroEvents["Ataques del Demonio que NO causaron muerte (por atacar a jugador muerto)"], 0);
+  assert.equal(zeroEvents["Victoria del Bien a través de la habilidad del Alcalde"], 0);
+});
+
+test("estadísticas por jugador cuentan noches jugadas, noches despertado y noches con veneno o borrachera", () => {
+  const summary = aggregateHistory([{
+    winner: "bien",
+    players: [{ seat: 1, name: "Lucía", startRole: "chef", finalRole: "chef", finalGood: true, won: true, alive: true }],
+    phases: [
+      { night: true, n: 1, aliveAtStartSeats: [1], statusAtStart: [], statusAtEnd: [], statusChecks: [{ seat: 1 }] },
+      { night: true, n: 2, aliveAtStartSeats: [1], statusAtStart: [{ seat: 1, drunk: true }], statusAtEnd: [{ seat: 1, drunk: false }], statusChecks: [] },
+      { night: true, n: 3, aliveAtStartSeats: [1], statusAtStart: [], statusAtEnd: [], statusChecks: [] },
+    ],
+    nightActions: [
+      { night: 2, actor: 1 },
+      { night: 2, actor: 1 },
+    ],
+    nightWakes: [{ night: 3, step: "investigador", seat: 1 }],
+    statusChanges: [{ seat: 1, phase: "N1", type: "borracho", event: "comienzo" }],
+    deaths: [],
+    executions: [],
+    playerChanges: [],
+  }]);
+  const player = summary.players[0];
+  assert.equal(player.nightsPlayed, 3);
+  assert.equal(player.nightsAwakened, 3);
+  assert.equal(player.nightsImpaired, 2);
 });

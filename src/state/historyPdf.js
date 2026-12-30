@@ -1,5 +1,7 @@
-import { deathsOf, resurrectionsOf, roleLabel } from "./metrics.js";
-import { ROLES, TEAM_COLORS, TEAMS } from "../data/roles.js";
+import { deathsOf, phaseStats, resurrectionsOf, roleLabel } from "./metrics.js";
+import { ROLE_IDS, ROLES, TEAM_COLORS, TEAMS, TEAM_ORDER } from "../data/roles.js";
+import { SCRIPTS } from "../data/scripts.js";
+import { BMR_ROLES } from "../data/rolesBMR.js";
 
 const pct = (value, total) => total ? Math.round(value * 100 / total) + "%" : "—";
 const roleName = (id) => roleLabel(id) || "Sin dato";
@@ -16,16 +18,35 @@ const playerWon = (game, player) => player.won != null
 /** Prepara métricas agregadas. Los nombres se agrupan literalmente, sin normalizarlos. */
 export function aggregateHistory(records = []) {
   const roleGames = new Map();
+  const everAppearedRoles = new Set();
+  const playedScriptRoles = new Set();
   const roleTypeCounts = new Map(["civil", "forastero", "minion", "demonio"].map((team) => [team, 0]));
   const playerRows = new Map();
   let goodWins = 0;
   let evilWins = 0;
 
   for (const game of records) {
+    const scriptId = game.script || SCRIPTS.find((script) => script.name === game.scriptName)?.id;
+    const scriptConfig = SCRIPTS.find((script) => script.id === scriptId);
+    if (scriptConfig) {
+      const availableRoles = scriptConfig.roles ?? ROLE_IDS.filter((role) =>
+        !Object.hasOwn(BMR_ROLES, role) && !(scriptConfig.excluded || []).includes(role));
+      availableRoles.forEach((role) => playedScriptRoles.add(role));
+    }
+    const nightPhases = Array.isArray(game.phases) ? phaseStats(game).filter((phase) => phase.night) : [];
     if (game.winner === "bien") goodWins++;
     if (game.winner === "mal") evilWins++;
     const rolesInGame = new Set((game.players || []).map((p) => p.startRole).filter(Boolean));
     rolesInGame.forEach((role) => roleGames.set(role, (roleGames.get(role) || 0) + 1));
+    (game.players || []).forEach((player) => {
+      [player.startRole, player.finalRole].filter(Boolean).forEach((role) => everAppearedRoles.add(role));
+    });
+    (game.playerChanges || []).forEach((change) => {
+      [change.fromRole, change.toRole].filter(Boolean).forEach((role) => everAppearedRoles.add(role));
+    });
+    (game.roleChanges || []).forEach((change) => {
+      [change.from, change.to].filter(Boolean).forEach((role) => everAppearedRoles.add(role));
+    });
     for (const player of game.players || []) {
       const type = ROLES[player.startRole]?.team;
       if (type) roleTypeCounts.set(type, (roleTypeCounts.get(type) || 0) + 1);
@@ -35,12 +56,21 @@ export function aggregateHistory(records = []) {
       const name = nameOf(player.name);
       let summary = playerRows.get(name);
       if (!summary) {
-        summary = { name, games: 0, wins: 0, alive: 0, executions: 0, deaths: 0, initialRoles: new Map(), heldRoles: new Map(), roleWins: new Map() };
+        summary = {
+          name, games: 0, wins: 0, alive: 0, executions: 0, deaths: 0,
+          finalGoodGames: 0, finalEvilGames: 0,
+          nightsPlayed: 0, nightsAwakened: 0, nightsImpaired: 0,
+          initialRoles: new Map(), heldRoles: new Map(), roleWins: new Map(),
+        };
         playerRows.set(name, summary);
       }
       summary.games++;
       const won = playerWon(game, player);
       if (won) summary.wins++;
+      if (typeof player.finalGood === "boolean") {
+        if (player.finalGood) summary.finalGoodGames++;
+        else summary.finalEvilGames++;
+      }
       if (player.alive) summary.alive++;
       const initialRole = player.startRole || player.finalRole;
       if (initialRole) {
@@ -58,10 +88,45 @@ export function aggregateHistory(records = []) {
       changedRoles.forEach((role) => summary.heldRoles.set(role, (summary.heldRoles.get(role) || 0) + 1));
       summary.executions += (game.executions || []).filter((entry) => entry.seat === player.seat).length;
       summary.deaths += deathsOf(game).filter((entry) => entry.seat === player.seat && !entry.fake).length;
+      const playedNightNumbers = new Set();
+      const awakeNightNumbers = new Set();
+      const impairedNightNumbers = new Set();
+      for (const phase of nightPhases) {
+        const nightNumber = Number(phase.n);
+        if (phase.aliveAtStartSeats?.includes(player.seat)) playedNightNumbers.add(nightNumber);
+        if ((phase.statusChecks || []).some((check) => check.seat === player.seat)) awakeNightNumbers.add(nightNumber);
+        const statusAtStartOrEnd = [...(phase.statusAtStart || []), ...(phase.statusAtEnd || [])]
+          .some((status) => status.seat === player.seat && (status.poisoned || status.drunk));
+        const statusStartedInNight = (game.statusChanges || []).some((event) =>
+          event.seat === player.seat && event.phase === "N" + nightNumber &&
+          ["envenenado", "borracho"].includes(event.type) && ["comienzo", "aplicación", "aplicado"].includes(event.event));
+        if (statusAtStartOrEnd || statusStartedInNight) impairedNightNumbers.add(nightNumber);
+      }
+      for (const wake of game.nightWakes || []) {
+        if (wake.seat === player.seat) awakeNightNumbers.add(Number(wake.night));
+      }
+      for (const action of game.nightActions || []) {
+        if (action.actor === player.seat && action.night != null) awakeNightNumbers.add(Number(action.night));
+      }
+      // En la primera noche, los Minions y el Demonio se despiertan para reconocerse.
+      const startingTeam = ROLES[initialRole]?.team;
+      if (["minion", "demonio"].includes(startingTeam) || initialRole === "lunatic") {
+        if (nightPhases.some((phase) => Number(phase.n) === 1 && phase.aliveAtStartSeats?.includes(player.seat))) {
+          awakeNightNumbers.add(1);
+        }
+      }
+      summary.nightsPlayed += playedNightNumbers.size;
+      summary.nightsAwakened += awakeNightNumbers.size;
+      summary.nightsImpaired += impairedNightNumbers.size;
     }
   }
 
-  const players = [...playerRows.values()].sort((a, b) => a.name.localeCompare(b.name, "es"));
+  const players = [...playerRows.values()]
+    .map((player) => ({
+      ...player,
+      colorTeam: player.finalEvilGames > player.finalGoodGames ? "mal" : "bien",
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, "es"));
   const mvps = records.length >= 4
     ? players.filter((player) => player.games === records.length && player.wins === records.length).map((player) => player.name)
     : [];
@@ -108,6 +173,52 @@ export function aggregateHistory(records = []) {
       label: "Ejecuciones registradas",
       count: (game) => (game.executions || []).length,
     },
+    {
+      label: "Ejecución del Santo y subsiguiente victoria del Mal",
+      count: (game) => game.winner === "mal"
+        ? (game.executions || []).filter((execution) => execution.role === "santo" && execution.effect === "kill").length
+        : 0,
+    },
+    {
+      label: "Ataques del Demonio redirigidos por el Alcalde a otro jugador vivo",
+      count: (game) => (game.nightActions || []).filter((action) =>
+        action.step === "diablillo" && action.slot === "target" && (
+          (action.redirected && action.redirectTargetAlive === true) ||
+          (action.result === "redirigido" && /^muere\s/i.test(action.detail || ""))
+        )).length,
+    },
+    {
+      label: "Demonio ejecutado",
+      count: (game) => (game.executions || []).filter((execution) => execution.effect === "kill" &&
+        (execution.roleType === "demonio" || ROLES[execution.role]?.team === "demonio")).length,
+    },
+    {
+      label: "Jugador ejecutado del equipo del Mal",
+      count: (game) => (game.executions || []).filter((execution) => execution.effect === "kill" && execution.good === false).length,
+    },
+    {
+      label: "Jugador ejecutado del equipo del Bien",
+      count: (game) => (game.executions || []).filter((execution) => execution.effect === "kill" && execution.good === true).length,
+    },
+    {
+      label: "Ataques del Demonio que NO causaron muerte (por tener protección)",
+      count: (game) => (game.nightActions || []).filter((action) =>
+        ["diablillo", "zombuul", "pukka", "shabaloth", "po"].includes(action.step) &&
+        (action.step === "pukka" ? action.slot === "prev" : ["target", "p1", "p2", "p3"].includes(action.slot)) &&
+        action.result === "no muere" && action.targetAlive === true).length,
+    },
+    {
+      label: "Ataques del Demonio que NO causaron muerte (por atacar a jugador muerto)",
+      count: (game) => (game.nightActions || []).filter((action) =>
+        ["diablillo", "zombuul", "pukka", "shabaloth", "po"].includes(action.step) &&
+        (action.step === "pukka" ? action.slot === "prev" : ["target", "p1", "p2", "p3"].includes(action.slot)) &&
+        action.result === "no muere" && (action.targetAlive === false || /objetivo ya estaba muerto/i.test(action.detail || ""))).length,
+    },
+    {
+      label: "Victoria del Bien a través de la habilidad del Alcalde",
+      count: (game) => game.winner === "bien" &&
+        /Quedaron 3 jugadores vivos al final del día sin ocurrir ninguna ejecución, siendo el Alcalde \(.+\) uno de ellos\./.test(game.reason || "") ? 1 : 0,
+    },
   ];
   const featuredEvents = featuredDefinitions.map((definition) => {
     let count = 0;
@@ -129,8 +240,13 @@ export function aggregateHistory(records = []) {
     totalGames: records.length,
     goodWins,
     evilWins,
+    averageForasterosPerGame: records.length
+      ? (roleTypeCounts.get("forastero") || 0) / records.length
+      : null,
     rolePresence: [...roleGames.entries()].map(([role, games]) => ({ role, games }))
       .sort((a, b) => b.games - a.games || roleName(a.role).localeCompare(roleName(b.role), "es")),
+    absentRoles: [...playedScriptRoles].filter((role) => !everAppearedRoles.has(role))
+      .sort((a, b) => TEAM_ORDER.indexOf(ROLES[a]?.team) - TEAM_ORDER.indexOf(ROLES[b]?.team) || roleName(a).localeCompare(roleName(b), "es")),
     roleTypeCounts: [...roleTypeCounts.entries()].map(([team, count]) => ({ team, count })),
     players,
     mvps,
@@ -189,7 +305,7 @@ const drawRect = (page, x, y, width, height, fill) => {
 const addTextAt = (page, text, x, y, options = {}) => {
   const size = options.size || 9;
   const width = cleanPdfText(text).length * size * 0.52;
-  const startX = options.align === "right" ? x - width : x;
+  const startX = options.align === "right" ? x - width : options.align === "center" ? x - width / 2 : x;
   const color = pdfColor(options.color || "#1F2937");
   page.push({ raw: color + " rg BT /" + (options.bold ? "F2" : "F1") + " " + size + " Tf 1 0 0 1 " + startX.toFixed(2) + " " + y.toFixed(2) + " Tm " + pdfHex(text) + " Tj ET" });
 };
@@ -296,10 +412,10 @@ export function createHistoryPdf(records = [], generatedAt = Date.now()) {
     page = [];
     pages.push(page);
     if (firstPage) {
-      drawRect(page, 0, 748, 595, 94, "#1F2937");
+      drawRect(page, 0, 772, 595, 70, "#1F2937");
       addTextAt(page, "ESTADÍSTICAS", 48, 795, { size: 18, bold: true, color: "#FFFFFF" });
-      addTextAt(page, "Generado: " + new Date(generatedAt).toLocaleString("es-AR"), 547, 818, { size: 8, color: "#FFFFFF", align: "right" });
-      y = 720;
+      addTextAt(page, "Generado: " + new Date(generatedAt).toLocaleString("es-AR", { hourCycle: "h23" }), 547, 818, { size: 8, color: "#FFFFFF", align: "right" });
+      y = 745;
       firstPage = false;
     } else {
       drawRect(page, 0, 794, 595, 48, "#1F2937");
@@ -366,10 +482,19 @@ export function createHistoryPdf(records = [], generatedAt = Date.now()) {
     const totalRoles = typeCounts.reduce((sum, value) => sum + value, 0);
     addTextAt(page, TEAMS[entry.team].plural + ": " + entry.count + " (" + pct(entry.count, totalRoles) + ")", 437, itemY, { size: 9, bold: true, color: "#1F2937" });
   });
-  y = chartY - 62;
+  const averageForasterosY = chartY - 116;
+  const averageForasterosWidth = 250;
+  const averageForasterosX = (48 + 547 - averageForasterosWidth) / 2;
+  drawRect(page, averageForasterosX, averageForasterosY, averageForasterosWidth, 44, "#EAF5FC");
+  drawRect(page, averageForasterosX, averageForasterosY, 4, 44, TEAM_COLORS.forastero);
+  addTextAt(page, "Forasteros promedio por partida", averageForasterosX + averageForasterosWidth / 2, averageForasterosY + 28, { size: 9, bold: true, color: "#1F2937", align: "center" });
+  const averageForasteros = summary.averageForasterosPerGame == null
+    ? "—"
+    : summary.averageForasterosPerGame.toLocaleString("es-AR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+  addTextAt(page, averageForasteros, averageForasterosX + averageForasterosWidth / 2, averageForasterosY + 9, { size: 11, bold: true, color: "#1F5F8B", align: "center" });
+  y = averageForasterosY - 18;
   newPage();
   section("Roles más presentes", "#6F70FF");
-  add("Presencia en partidas: número de partidas con el rol en la alineación inicial y porcentaje del total.", { size: 8, gap: 3, x: 60 });
   const drawRoleTableHeader = () => {
     drawRect(page, 48, y - 8, 499, 19, "#E5E7EB");
     addTextAt(page, "#", 57, y - 1, { size: 8, bold: true, color: "#374151" });
@@ -399,13 +524,42 @@ export function createHistoryPdf(records = [], generatedAt = Date.now()) {
     });
   }
 
+  const absentRowsPerColumn = 24;
+  const absentRowsNeeded = Math.ceil(summary.absentRoles.length / 2);
+  if (summary.absentRoles.length && y - 70 - absentRowsNeeded * 16 < 65) newPage();
+  y -= 12;
+  section("Roles ausentes", "#6B7280");
+  add("Roles de los scripts jugados que no estuvieron presentes en ninguna partida.", { size: 8, gap: 8, x: 60 });
+  if (!summary.absentRoles.length) {
+    add("Todos los roles de los scripts jugados aparecieron al menos una vez.", { x: 60 });
+  } else {
+    for (let start = 0; start < summary.absentRoles.length; start += absentRowsPerColumn * 2) {
+      if (start > 0) {
+        newPage();
+        section("Roles ausentes · continuación", "#6B7280");
+      }
+      const batch = summary.absentRoles.slice(start, start + absentRowsPerColumn * 2);
+      const listStartY = y;
+      batch.forEach((role, index) => {
+        const column = Math.floor(index / absentRowsPerColumn);
+        const row = index % absentRowsPerColumn;
+        const x = 60 + column * 245;
+        const rowY = listStartY - row * 16;
+        const color = TEAM_COLORS[ROLES[role]?.team] || "#6B7280";
+        drawRect(page, x, rowY - 2, 5, 8, color);
+        addTextAt(page, roleName(role), x + 12, rowY, { size: 8, color: "#1F2937" });
+      });
+      y = listStartY - Math.ceil(batch.length / 2) * 16 - 8;
+    }
+  }
+
   newPage();
   section("Eventos destacados", "#F4B942");
   const drawEventsTableHeader = () => {
     drawRect(page, 48, y - 8, 499, 19, "#FCEEC8");
     addTextAt(page, "EVENTO", 58, y - 1, { size: 8, bold: true, color: "#374151" });
-    addTextAt(page, "CANTIDAD", 376, y - 1, { size: 8, bold: true, color: "#374151", align: "right" });
-    addTextAt(page, "PARTIDAS", 453, y - 1, { size: 8, bold: true, color: "#374151", align: "right" });
+    addTextAt(page, "CANTIDAD", 360, y - 1, { size: 8, bold: true, color: "#374151", align: "right" });
+    addTextAt(page, "PARTIDAS DISTINTAS", 430, y - 1, { size: 8, bold: true, color: "#374151", align: "center" });
     addTextAt(page, "%", 532, y - 1, { size: 8, bold: true, color: "#374151", align: "right" });
     y -= 23;
   };
@@ -419,7 +573,7 @@ export function createHistoryPdf(records = [], generatedAt = Date.now()) {
     if (index % 2 === 1) drawRect(page, 48, y - 7, 499, 16, "#FFFBF0");
     drawRect(page, 59, y - 2, 5, 8, event.count ? "#F4B942" : "#D1D5DB");
     addTextAt(page, event.label, 71, y, { size: 8, color: "#1F2937" });
-    addTextAt(page, String(event.count), 376, y, { size: 8, color: "#1F2937", align: "right" });
+    addTextAt(page, String(event.count), 360, y, { size: 8, color: "#1F2937", align: "right" });
     addTextAt(page, String(event.gamesWithEvent), 453, y, { size: 8, color: "#1F2937", align: "right" });
     addTextAt(page, event.percentGames, 532, y, { size: 8, color: "#1F2937", align: "right" });
     y -= 17;
@@ -428,7 +582,7 @@ export function createHistoryPdf(records = [], generatedAt = Date.now()) {
   if (y < 155) newPage();
   section("MVPs de la jornada", "#F4B942");
   if (!summary.mvpEligible) {
-    add("No hay MVPs porque se jugaron menos de 4 partidas. Partidas incluidas: " + summary.totalGames + ".", { gap: 12, x: 60 });
+    add("No hay MVPs porque se jugaron menos de 4 partidas.", { gap: 12, x: 60 });
   } else if (!summary.mvps.length) {
     add("No hubo jugadores que participaran y ganaran todas las partidas incluidas.", { gap: 12, x: 60 });
   } else {
@@ -436,40 +590,92 @@ export function createHistoryPdf(records = [], generatedAt = Date.now()) {
     y -= 8;
   }
 
-  if (y < 260) newPage();
+  if (summary.players.length) newPage();
   section("Estadísticas por jugador", "#374151");
   if (!summary.players.length) add("Sin jugadores en las partidas incluidas.");
   summary.players.forEach((player, playerIndex) => {
-    const profileHeight = 85 + (player.initialRoles.size + player.heldRoles.size) * 14;
+    const initial = countBy([...player.initialRoles.entries()].flatMap(([role, count]) => Array(count).fill(role)));
+    const held = countBy([...player.heldRoles.entries()].flatMap(([role, count]) => Array(count).fill(role)));
+    const profileHeight = 190 + (initial.length + held.length) * 12;
     if (y < profileHeight + 40) {
       newPage();
-      section("Estadísticas por jugador · continuación", "#374151");
     }
-    const mainRole = player.initialRoles.keys().next().value;
-    const playerColor = TEAM_COLORS[ROLES[mainRole]?.team] || "#6B7280";
-    drawRect(page, 48, y - 3, 4, 16, playerColor);
-    add(player.name, { size: 12, bold: true, gap: 3, x: 60 });
-    add("Partidas: " + player.games + " | Victorias: " + player.wins + " (" + pct(player.wins, player.games) + ")");
-    add("Terminó vivo: " + player.alive + " (" + pct(player.alive, player.games) + ") | Ejecuciones: " + player.executions + " | Muertes reales registradas: " + player.deaths);
-    add("Roles iniciales:", { bold: true, gap: 1 });
-    const initial = countBy([...player.initialRoles.entries()].flatMap(([role, count]) => Array(count).fill(role)));
-    initial.forEach(([role, count]) => {
+    const playerColor = TEAM_COLORS[player.colorTeam] || "#6B7280";
+    const top = y + 4;
+    const bottom = top - profileHeight;
+    const headerFill = player.colorTeam === "mal" ? "#FCE9E6" : "#EEF2FF";
+    drawRect(page, 48, bottom, 499, profileHeight, "#F9FAFB");
+    drawRect(page, 48, top - 25, 499, 25, headerFill);
+    drawRect(page, 48, bottom, 4, profileHeight, playerColor);
+    addTextAt(page, player.name, 61, top - 17, { size: 12, bold: true, color: "#1F2937" });
+
+    const stats = [
+      ["PARTIDAS", String(player.games)],
+      ["VICTORIAS", String(player.wins) + " (" + pct(player.wins, player.games) + ")"],
+      ["VIVO", String(player.alive) + " (" + pct(player.alive, player.games) + ")"],
+      ["EJECUCIONES", String(player.executions)],
+      ["MUERTES", String(player.deaths)],
+    ];
+    const statWidth = 91;
+    stats.forEach(([label, value], index) => {
+      const x = 58 + index * 96;
+      const statTop = top - 32;
+      drawRect(page, x, statTop - 34, statWidth, 34, "#FFFFFF");
+      addTextAt(page, label, x + 5, statTop - 12, { size: 8, bold: true, color: "#6B7280" });
+      addTextAt(page, value, x + 5, statTop - 27, { size: 9, bold: true, color: index === 1 ? playerColor : "#1F2937" });
+    });
+
+    const nightStats = [
+      ["NOCHES JUGADAS", String(player.nightsPlayed)],
+      ["NOCHES QUE SE DESPERTÓ", String(player.nightsAwakened)],
+      ["NOCHES ENVENENADO / BORRACHO", String(player.nightsImpaired)],
+    ];
+    nightStats.forEach(([label, value], index) => {
+      const x = 58 + index * 160;
+      const statTop = top - 74;
+      drawRect(page, x, statTop - 34, 155, 34, "#FFFFFF");
+      addTextAt(page, label, x + 5, statTop - 12, { size: 8, bold: true, color: "#6B7280" });
+      addTextAt(page, value, x + 5, statTop - 27, { size: 9, bold: true, color: index === 2 ? "#D4513E" : "#1F2937" });
+    });
+
+    let rowY = top - 124;
+    addTextAt(page, "Roles iniciales", 60, rowY, { size: 9, bold: true, color: "#374151" });
+    rowY -= 13;
+    drawRect(page, 58, rowY - 5, 479, 15, "#E5E7EB");
+    addTextAt(page, "ROL", 64, rowY, { size: 8, bold: true, color: "#4B5563" });
+    addTextAt(page, "VECES", 366, rowY, { size: 8, bold: true, color: "#4B5563", align: "right" });
+    addTextAt(page, "% PART.", 440, rowY, { size: 8, bold: true, color: "#4B5563", align: "right" });
+    addTextAt(page, "VICTORIAS", 530, rowY, { size: 8, bold: true, color: "#4B5563", align: "right" });
+    rowY -= 16;
+    initial.forEach(([role, count], index) => {
+      if (index % 2 === 1) drawRect(page, 58, rowY - 4, 479, 12, "#FFFFFF");
+      drawRect(page, 64, rowY - 2, 5, 8, TEAM_COLORS[ROLES[role]?.team] || "#6B7280");
+      addTextAt(page, roleName(role), 76, rowY, { size: 8, color: "#1F2937" });
+      addTextAt(page, String(count), 366, rowY, { size: 8, color: "#1F2937", align: "right" });
+      addTextAt(page, pct(count, player.games), 440, rowY, { size: 8, color: "#1F2937", align: "right" });
       const result = player.roleWins.get(role) || { wins: 0, games: count };
-      drawRect(page, 62, y + 1, 5, 8, TEAM_COLORS[ROLES[role]?.team] || "#6B7280");
-      add(roleName(role) + ": " + count + " (" + pct(count, player.games) + "); victorias con ese rol: " + result.wins + "/" + result.games + " (" + pct(result.wins, result.games) + ")", { size: 8, gap: 1, x: 74 });
+      addTextAt(page, result.wins + "/" + result.games + " (" + pct(result.wins, result.games) + ")", 530, rowY, { size: 8, color: "#1F2937", align: "right" });
+      rowY -= 12;
     });
-    add("Roles que tuvo en algún momento:", { bold: true, gap: 1 });
-    const held = countBy([...player.heldRoles.entries()].flatMap(([role, count]) => Array(count).fill(role)));
-    held.forEach(([role, count]) => {
-      drawRect(page, 62, y + 1, 5, 8, TEAM_COLORS[ROLES[role]?.team] || "#6B7280");
-      add(roleName(role) + ": " + count + " partidas (" + pct(count, player.games) + ")", { size: 8, gap: 1, x: 74 });
+
+    rowY -= 5;
+    addTextAt(page, "Roles que tuvo en algún momento", 60, rowY, { size: 9, bold: true, color: "#374151" });
+    rowY -= 13;
+    drawRect(page, 58, rowY - 5, 479, 15, "#E5E7EB");
+    addTextAt(page, "ROL", 64, rowY, { size: 8, bold: true, color: "#4B5563" });
+    addTextAt(page, "PARTIDAS", 440, rowY, { size: 8, bold: true, color: "#4B5563", align: "right" });
+    addTextAt(page, "% PART.", 530, rowY, { size: 8, bold: true, color: "#4B5563", align: "right" });
+    rowY -= 16;
+    held.forEach(([role, count], index) => {
+      if (index % 2 === 1) drawRect(page, 58, rowY - 4, 479, 12, "#FFFFFF");
+      drawRect(page, 64, rowY - 2, 5, 8, TEAM_COLORS[ROLES[role]?.team] || "#6B7280");
+      addTextAt(page, roleName(role), 76, rowY, { size: 8, color: "#1F2937" });
+      addTextAt(page, String(count), 440, rowY, { size: 8, color: "#1F2937", align: "right" });
+      addTextAt(page, pct(count, player.games), 530, rowY, { size: 8, color: "#1F2937", align: "right" });
+      rowY -= 12;
     });
-    if (playerIndex < summary.players.length - 1) {
-      y -= 8;
-      drawRect(page, 48, y, 499, 0.6, "#E5E7EB");
-      y -= 20;
-    }
+
+    if (playerIndex < summary.players.length - 1) y = bottom - 12;
   });
-  pages.forEach((lines, index) => lines.push({ text: "Página " + (index + 1) + " de " + pages.length, size: 8, y: 30 }));
   return buildPdf(pages);
 }

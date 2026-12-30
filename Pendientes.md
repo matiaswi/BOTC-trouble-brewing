@@ -7,7 +7,6 @@
 SIGUIENTES PASO:
 - Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.
 - ¿Qué pasa si más de una persona ingresa a la página web e intenta moderar a la vez?
-- Exportar estadísticas (pdf)
 
 EXTRAS: 
 - Agregar Viajantes.
