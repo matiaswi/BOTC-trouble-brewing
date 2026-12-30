@@ -19,6 +19,7 @@ import {
 import { clearHistory, loadHistory, removeGame, saveGame } from "../state/history.js";
 import { makeZip } from "../lib/zip.js";
 import { downloadBlob } from "../lib/download.js";
+import { createHistoryPdf } from "../state/historyPdf.js";
 import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
 
 
@@ -55,7 +56,12 @@ export default function GameOver() {
   };
   const exportHistory = () => {
     const at = Date.now();
-    downloadBlob(exportFileName("historial", at), makeZip(exportFiles(history), new Date(at)));
+    const pdf = createHistoryPdf(history, at);
+    const pdfName = exportFileName("historial", at).replace("botc-historial-", "botc-historial-estadisticas-").replace(/\.zip$/, ".pdf");
+    const files = [...exportFiles(history), { name: "estadisticas-historial.pdf", data: pdf }];
+    downloadBlob(exportFileName("historial", at), makeZip(files, new Date(at)));
+    // Separar el segundo clic de descarga ayuda a los navegadores a procesar ambos archivos.
+    window.setTimeout(() => downloadBlob(pdfName, new Blob([pdf], { type: "application/pdf" })), 250);
   };
   const deleteHistory = (all) => {
     const result = all ? clearHistory() : removeGame(record.id);

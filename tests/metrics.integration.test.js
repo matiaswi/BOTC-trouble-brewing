@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { createServer } from "vite";
 import { demonAttackCounts, exportFileName, gameRecord, exportFiles } from "../src/state/metrics.js";
 import { makeZip } from "../src/lib/zip.js";
+import { aggregateHistory, createHistoryPdf } from "../src/state/historyPdf.js";
 import { csvCell } from "../src/lib/csv.js";
 import { loadHistory, saveGame, removeGame, syncVictoryHistory } from "../src/state/history.js";
 import { actorStatus, calculatedNightOptions, calculatedNightValues, revealRoleOptions, nightSteps } from "../src/state/logic.js";
@@ -961,4 +962,98 @@ test("borrar solo la última partida conserva las anteriores y marca su exclusi�
 test("el CSV protege los nombres que Excel interpreta como fórmulas", () => {
   assert.equal(csvCell("=2+2"), "'=2+2");
   assert.equal(csvCell("Nicolás, hijo"), '"Nicolás, hijo"');
+});
+
+test("el resumen PDF agrupa por nombre literal, cuenta roles iniciales y determina MVPs", () => {
+  const games = [1, 2, 3, 4].map((n) => ({
+    id: "g" + n,
+    winner: n === 4 ? "mal" : "bien",
+    players: [
+      { seat: 1, name: "Ana", startRole: "chef", finalRole: "chef", finalGood: n !== 4, won: true, alive: true },
+      { seat: 2, name: "Ana Wi", startRole: "soldado", finalRole: "soldado", finalGood: false, won: n === 4, alive: false },
+    ],
+    playerChanges: [],
+    executions: [],
+    deaths: [],
+  }));
+  const summary = aggregateHistory(games);
+  assert.equal(summary.totalGames, 4);
+  assert.equal(summary.goodWins, 3);
+  assert.equal(summary.evilWins, 1);
+  assert.deepEqual(summary.mvps, ["Ana"]);
+  assert.equal(summary.players.length, 2);
+  assert.equal(summary.players.find((player) => player.name === "Ana Wi").wins, 1);
+  assert.deepEqual(summary.rolePresence.map((item) => item.games), [4, 4]);
+});
+
+test("el PDF de historial es válido y contiene el resumen y la sección de MVPs", () => {
+  const record = {
+    winner: "bien",
+    players: [{ seat: 1, name: "Lucía", startRole: "chef", finalRole: "chef", finalGood: true, won: true, alive: true }],
+    playerChanges: [],
+    executions: [],
+    deaths: [],
+  };
+  const pdf = createHistoryPdf([record], new Date(2026, 11, 27, 21, 11, 8).getTime());
+  const source = new TextDecoder().decode(pdf);
+  assert.equal(source.startsWith("%PDF-1.4"), true);
+  assert.match(source, /\/Type \/Pages/);
+  const xrefOffset = Number(source.match(/startxref\n(\d+)\n%%EOF$/)?.[1]);
+  assert.equal(source.slice(xrefOffset, xrefOffset + 4), "xref");
+  assert.match(source, /5041525449444153204A554741444153/i); // "PARTIDAS JUGADAS"
+  assert.match(source, /4D565073206465206C61206A6F726E616461/i); // "MVPs de la jornada"
+  const renderedText = [...source.matchAll(/<([0-9A-F]+)> Tj/g)].map((match) => Buffer.from(match[1], "hex").toString("latin1")).join("\n");
+  assert.match(renderedText, /ESTADÍSTICAS/);
+  assert.match(renderedText, /Roles m.s presentes/);
+  assert.match(renderedText, /Eventos destacados/);
+  assert.match(renderedText, /100%/);
+  assert.doesNotMatch(renderedText, /Los porcentajes de victorias usan como denominador/);
+  assert.doesNotMatch(renderedText, /Los jugadores se agrupan por el nombre escrito/);
+});
+
+test("eventos destacados cuenta las condiciones desde acciones, muertes y cambios guardados", () => {
+  const summary = aggregateHistory([{
+    players: [{ seat: 1, name: "Tomi", startRole: "borracho" }],
+    dayActions: [
+      { step: "virgen", result: "ejecutado", targetRole: "chef" },
+      { step: "cazador", result: "muere", targetRole: "diablillo" },
+    ],
+    deaths: [
+      { seat: 1, cause: "starpass", role: "diablillo", fake: false },
+      { seat: 2, cause: "cazador", role: "diablillo", roleType: "demonio", fake: false },
+      { seat: 3, cause: "demonio", role: "zombuul", fake: true },
+    ],
+    playerChanges: [{ fromRole: "mujer", toRole: "diablillo", cause: "mujer" }],
+    executions: [{ seat: 4 }],
+    resurrections: [],
+  }, {
+    players: [{ seat: 1, name: "Emilia", startRole: "mujer" }],
+    dayActions: [],
+    deaths: [{ seat: 2, cause: "ejecucion", role: "diablillo", roleType: "demonio", fake: false }],
+    playerChanges: [{ seat: 1, fromRole: "mujer", toRole: "diablillo", cause: "mujer" }],
+    executions: [],
+    resurrections: [],
+  }]);
+  const counts = Object.fromEntries(summary.featuredEvents.map((event) => [event.label, event.count]));
+  assert.equal(counts["Civil nominó a la Virgen y fue ejecutado"], 1);
+  assert.equal(counts["Diablillo se suicidó"], 1);
+  assert.equal(counts["Cazador mató al Demonio"], 1);
+  assert.equal(counts["Presencia del Borracho en la partida"], 1);
+  assert.equal(counts["Mujer Escarlata se convirtió en Demonio luego de que éste fue ejecutado"], 1);
+  assert.equal(counts["Muertes aparentes del Zombuul"], 1);
+  assert.equal(counts["Ejecuciones registradas"], 1);
+  for (let i = 1; i < summary.featuredEvents.length; i++) {
+    assert.ok(summary.featuredEvents[i - 1].count >= summary.featuredEvents[i].count);
+  }
+});
+
+test("eventos destacados omite muertes aparentes del Zombuul y resurrecciones con conteo cero", () => {
+  const summary = aggregateHistory([{
+    players: [{ seat: 1, name: "Ana", startRole: "chef" }],
+    dayActions: [], deaths: [], playerChanges: [], executions: [], resurrections: [],
+  }]);
+  const labels = summary.featuredEvents.map((event) => event.label);
+  assert.equal(labels.includes("Muertes aparentes del Zombuul"), false);
+  assert.equal(labels.includes("Resurrecciones"), false);
+  assert.equal(labels.includes("Diablillo se suicidó"), true);
 });
