@@ -1,5 +1,6 @@
 import { Badge, Select, cn } from "@streamuilib/react";
 import { ROLES, TEAMS, TEAM_ORDER, ROLE_IDS } from "../data/roles.js";
+import { useStore } from "../state/store.jsx";
 
 export function RoleAbility({ roleId }) {
   return <div className="whitespace-pre-line text-sm">{ROLES[roleId]?.ability}</div>;
@@ -33,19 +34,27 @@ export function RoleChip({ roleId, className, showTeam = false }) {
   );
 }
 
-export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false, showRoleIcon = false, selectClassName, deadIconFirst = false }) {
+export function PlayerSelect({ state, value, onChange, label, filter = () => true, placeholder = "— elegir jugador —", className, showRole = false, showRoleIcon = false, selectClassName, deadIconFirst = false, roleFirst = false, pinkInGame = true }) {
+  const usePink = pinkInGame && (state.phase === "game" || state.phase === "end");
   return (
     <Select
       aria-label={label}
       value={value ?? ""}
-      onChange={(e) => onChange(e.target.value || null)}
-      frameClassName={className}
-      className={cn("h-10", selectClassName)}
+      onChange={(e) => {
+        const select = e.currentTarget;
+        onChange(e.target.value || null);
+        if (state.phase === "game") select.blur();
+      }}
+      frameClassName={cn(className, usePink && "bg-pink text-black")}
+      className={cn("h-10", selectClassName, usePink && "bg-pink text-black")}
     >
       <option value="">{placeholder}</option>
       {state.players.filter(filter).map((p) => (
         <option key={p.id} value={p.id}>
-          {!p.alive && deadIconFirst ? "💀 " : ""}{p.name}{showRole && p.role ? ` (${showRoleIcon && ROLES[p.role]?.icon ? `${ROLES[p.role].icon} ` : ""}${ROLES[p.role]?.name ?? p.role})` : ""}
+          {!p.alive && deadIconFirst ? "💀 " : ""}
+          {roleFirst && showRole && p.role
+            ? `${showRoleIcon && (p.alive || !deadIconFirst) && ROLES[p.role]?.icon ? `${ROLES[p.role].icon} ` : ""}${ROLES[p.role]?.name ?? p.role} (${p.name})`
+            : `${p.name}${showRole && p.role ? ` (${showRoleIcon && ROLES[p.role]?.icon ? `${ROLES[p.role].icon} ` : ""}${ROLES[p.role]?.name ?? p.role})` : ""}`}
           {!p.alive && !deadIconFirst ? " 💀" : ""}
         </option>
       ))}
@@ -53,9 +62,15 @@ export function PlayerSelect({ state, value, onChange, label, filter = () => tru
   );
 }
 
-export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placeholder = "— elegir rol —", className, selectClassName, nameFor }) {
+export function RoleSelect({ value, onChange, label, roles = ROLE_IDS, placeholder = "— elegir rol —", className, selectClassName, nameFor, pinkInGame = true }) {
+  const { state } = useStore();
+  const usePink = pinkInGame && (state.phase === "game" || state.phase === "end");
   return (
-    <Select aria-label={label} value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} frameClassName={className} className={cn("h-10", selectClassName)}>
+    <Select aria-label={label} value={value ?? ""} onChange={(e) => {
+      const select = e.currentTarget;
+      onChange(e.target.value || null);
+      if (state.phase === "game") select.blur();
+    }} frameClassName={cn(className, usePink && "bg-pink text-black")} className={cn("h-10", selectClassName, usePink && "bg-pink text-black")}>
       <option value="">{placeholder}</option>
       {TEAM_ORDER.map((t) => {
         const list = roles.filter((r) => ROLES[r].team === t);

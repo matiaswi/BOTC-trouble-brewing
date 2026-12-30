@@ -28,3 +28,17 @@ test("el Mayordomo se despierta cada noche incluso envenenado", () => {
     assert.ok(nightSteps(state, night).some((s) => s.id === "mayordomo" && s.active));
   }
 });
+
+test("los bluffs de los Minions solo se programan cuando está el Buchón", () => {
+  const state = {
+    scriptId: "trouble-brewing",
+    players: [
+      { id: "d", role: "diablillo", alive: true },
+      { id: "m", role: "envenenador", alive: true },
+    ],
+    minionBluffs: ["chef", "virgen", "monje"],
+  };
+  assert.equal(nightSteps(state, 1).some((step) => step.id === "_minion_bluffs"), false);
+  state.players.push({ id: "b", role: "buchon", alive: true });
+  assert.equal(nightSteps(state, 1).some((step) => step.id === "_minion_bluffs"), true);
+});

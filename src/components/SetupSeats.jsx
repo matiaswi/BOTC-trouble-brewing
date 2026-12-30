@@ -1,9 +1,10 @@
 import { useState } from "react";
 import { Button, Card, CardContent, CardHeader, CardTitle, CardDescription, Dialog, Input, Textarea, Alert } from "@streamuilib/react";
-import { Trash2, UserPlus, ArrowRight, RotateCw, ClipboardList } from "lucide-react";
+import { Trash2, UserPlus, ArrowRight, RotateCw, ClipboardList, Download } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { MAX_PLAYERS, MIN_PLAYERS } from "../data/roles.js";
 import { clearHistory, loadHistory } from "../state/history.js";
+import { downloadHistoryExport } from "../state/exportHistory.js";
 import SeatCircle from "./SeatCircle.jsx";
 
 export default function SetupSeats({ settings, setSettings }) {
@@ -39,6 +40,11 @@ export default function SetupSeats({ settings, setSettings }) {
     setHistoryDeleteFailed(false);
     setConfirmClearHistory(false);
   };
+  const exportHistory = () => {
+    const history = loadHistory();
+    setHistoryCount(history.length);
+    downloadHistoryExport(history);
+  };
 
   return (
     <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
@@ -56,10 +62,20 @@ export default function SetupSeats({ settings, setSettings }) {
       </div>
 
       <div className="flex flex-col gap-4">
-        <div className="flex justify-end">
+        <div className="flex flex-nowrap justify-start gap-1">
+          <Button
+            size="sm"
+            variant="secondary"
+            className="order-1 whitespace-nowrap bg-transparent px-2 shadow-none hover:bg-transparent"
+            disabled={historyCount === 0}
+            onClick={exportHistory}
+          >
+            <Download /> Exportar historial ({historyCount} {historyCount === 1 ? "partida" : "partidas"})
+          </Button>
           <Button
             size="sm"
             variant="pink"
+            className="order-2 whitespace-nowrap px-2"
             disabled={historyCount === 0}
             onClick={() => {
               setHistoryDeleteFailed(false);

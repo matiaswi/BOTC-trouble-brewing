@@ -11,7 +11,8 @@ export function csvCell(value) {
   if (value == null) return "";
   if (typeof value === "number") return Number.isFinite(value) ? String(value) : "";
   let text = String(value);
-  if (FORMULA_START.test(text)) text = `'${text}`;
+  // Estas dos etiquetas fijas del Padrino deben conservar su signo en el CSV.
+  if (FORMULA_START.test(text) && !/^[+-]1 Forastero$/.test(text)) text = `'${text}`;
   return NEEDS_QUOTES.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 

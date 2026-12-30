@@ -19,13 +19,14 @@ import {
 import { clearHistory, loadHistory, removeGame, saveGame } from "../state/history.js";
 import { makeZip } from "../lib/zip.js";
 import { downloadBlob } from "../lib/download.js";
+import { downloadHistoryExport } from "../state/exportHistory.js";
 import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
 
 
 const teamStyle = (team) => ({ backgroundColor: TEAMS[team].color, color: "#171717" });
 
-// Bien y Mal se pintan con el color de civiles y de demonios.
-const sideTeam = (good) => (good ? "civil" : "demonio");
+// Bien y Mal se pintan con los colores definidos para cada equipo.
+const sideTeam = (good) => (good ? "civil" : "minion");
 const sideLabel = (good) => (good ? "Bien" : "Mal");
 
 /** Pantalla del final: resultado, métricas, exportación a CSV y nueva partida. */
@@ -54,8 +55,7 @@ export default function GameOver() {
     downloadBlob(exportFileName("partida-única", at), makeZip(exportFiles([record]), new Date(at)));
   };
   const exportHistory = () => {
-    const at = Date.now();
-    downloadBlob(exportFileName("historial", at), makeZip(exportFiles(history), new Date(at)));
+    downloadHistoryExport(history);
   };
   const deleteHistory = (all) => {
     const result = all ? clearHistory() : removeGame(record.id);
@@ -296,8 +296,8 @@ function PhaseDurations({ record }) {
                   </span>
                   <span className="block h-3">
                     <span
-                      className="block h-3 rounded-r-[4px]"
-                      style={{ width: `${max ? (ph.ms / max) * 100 : 0}%`, minWidth: ph.ms ? 2 : 0, backgroundColor: "var(--chart-1)" }}
+                      className="block h-3 rounded-r-[4px] bg-blue"
+                      style={{ width: `${max ? (ph.ms / max) * 100 : 0}%`, minWidth: ph.ms ? 2 : 0 }}
                     />
                   </span>
                   <span className="text-right tabular-nums">{shortMinutes(ph.ms)}</span>

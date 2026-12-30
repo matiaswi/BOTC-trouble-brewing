@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
 import { Gavel, Moon, Undo2, X } from "lucide-react";
 import { useStore } from "../state/store.jsx";
-import { alivePlayers, byId, holdersOf, roleName, votesNeeded, winCheck } from "../state/logic.js";
+import { alivePlayers, byId, roleName, votesNeeded, winCheck } from "../state/logic.js";
 import { PlayerSelect } from "./ui.jsx";
 import { ROLES } from "../data/roles.js";
 import TimerCard from "./Timer.jsx";
@@ -23,7 +23,7 @@ export function dayDecorations(state, exec, abilityPick, abilityTarget) {
   if (exec?.target) selected[exec.target] = "⚖️";
   if (abilityTarget && abilityPick) selected[abilityTarget] = abilityPick === "slayer" ? "🏹" : "🕊️";
   const actor = abilityPick === "slayer"
-    ? holdersOf(state, "cazador").find((p) => p.alive)?.id
+    ? state.players.find((p) => p.role === "cazador" && p.alive)?.id
     : abilityPick === "virgin"
       ? state.players.find((p) => p.role === "virgen")?.id
       : null;
@@ -49,7 +49,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
   const executionTarget = byId(state, exec?.target);
   const executionCheck = bmr && executionTarget && (executionTarget.alive || executionTarget.fakeDead)
     ? deathCheck(state, executionTarget.id, "ejecucion") : null;
-  const hasAbilities = state.players.some((p) => p.role === "virgen" || p.role === "mayordomo") || holdersOf(state, "cazador").length > 0;
+  const hasAbilities = state.players.some((p) => ["virgen", "mayordomo", "cazador"].includes(p.role));
 
   useEffect(() => {
     const onKey = (event) => {
@@ -78,7 +78,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
           if (!player.alive) return;
           setAbilityTarget(player.id);
         } else if (abilityPick === "slayer") {
-          const shooter = holdersOf(state, "cazador").find((p) => p.alive);
+          const shooter = state.players.find((p) => p.role === "cazador" && p.alive);
           if (player.id === shooter?.id) return;
           setAbilityTarget(player.id);
         }
@@ -247,7 +247,7 @@ function VirginCard({ onPick, abilityPick, nominator, setNominator }) {
 
 function SlayerCard({ onPick, target, setTarget, abilityPick }) {
   const { state, dispatch } = useStore();
-  const slayers = holdersOf(state, "cazador");
+  const slayers = state.players.filter((p) => p.role === "cazador");
   const [used, setUsed] = useState(null);
   useEffect(() => {
     if (abilityPick === "virgin") setUsed(false);
