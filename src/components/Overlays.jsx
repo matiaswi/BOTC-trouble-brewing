@@ -123,18 +123,18 @@ export function PlayerDialog({ playerId, onClose }) {
         <div className="grid gap-2 sm:grid-cols-2">
           <label className="flex flex-col gap-1 text-sm font-semibold">
             Rol
-            <RoleSelect label="Rol" roles={scriptRoles(state.scriptId)} value={p.role} onChange={(v) => dispatch({ type: "CHANGE_ROLE", id: p.id, roleId: v })} />
+            <RoleSelect label="Rol" roles={scriptRoles(state.scriptId)} value={p.role} onChange={(v) => dispatch({ type: "CHANGE_ROLE", id: p.id, roleId: v })} pinkInGame={false} className="bg-transparent" selectClassName="bg-transparent" />
           </label>
           {p.role === "borracho" && (
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Cree que es
-              <RoleSelect label="Cree que es" roles={civils} value={p.drunkAs} onChange={(v) => dispatch({ type: "SET_DRUNK_AS", id: p.id, roleId: v })} />
+              <RoleSelect label="Cree que es" roles={civils} value={p.drunkAs} onChange={(v) => dispatch({ type: "SET_DRUNK_AS", id: p.id, roleId: v })} pinkInGame={false} className="bg-transparent" selectClassName="bg-transparent" />
             </label>
           )}
           {p.role === "lunatic" && (
             <label className="flex flex-col gap-1 text-sm font-semibold">
               Cree que es
-              <RoleSelect label="Demonio que cree ser" roles={scriptRolesOfTeam(state.scriptId, "demonio")} value={p.drunkAs} onChange={(v) => dispatch({ type: "SET_DRUNK_AS", id: p.id, roleId: v })} />
+              <RoleSelect label="Demonio que cree ser" roles={scriptRolesOfTeam(state.scriptId, "demonio")} value={p.drunkAs} onChange={(v) => dispatch({ type: "SET_DRUNK_AS", id: p.id, roleId: v })} pinkInGame={false} className="bg-transparent" selectClassName="bg-transparent" />
             </label>
           )}
         </div>

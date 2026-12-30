@@ -213,7 +213,6 @@ export default function NightAssistant({ setPicker, onShow }) {
   const go = (dir) => {
     if (gameEnded) return;
     if (dir > 0 && pendingCalculatedChoice) return;
-    if (dir > 0 && step?.id === "mayordomo" && step.active && !d.target) return;
     let j = idx + dir;
     while (j > 0 && j < steps.length - 1 && !steps[j].active) j += dir;
     j = Math.max(0, Math.min(steps.length - 1, j));
@@ -260,7 +259,6 @@ export default function NightAssistant({ setPicker, onShow }) {
             disabled={gameEnded || (i > idx && steps.slice(idx, i).some((s) => s.active && hasPendingNightChoice(state, s.id)))}
             onClick={() => {
               if (i > idx && pendingCalculatedChoice) return;
-              if (i > idx && step.id === "mayordomo" && step.active && !d.target) return;
               dispatch({ type: "NIGHT_GOTO", step: i, stepId: s.id });
             }}
             title={s.skipReason ?? s.title}
@@ -326,7 +324,7 @@ export default function NightAssistant({ setPicker, onShow }) {
             <Sun /> Comenzar Día {n}
           </Button>
         ) : (
-          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded || pendingCalculatedChoice || (step.id === "mayordomo" && step.active && !d.target)} onClick={() => go(1)}>
+          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded || pendingCalculatedChoice} onClick={() => go(1)}>
             Siguiente <ChevronRight />
           </Button>
         )}

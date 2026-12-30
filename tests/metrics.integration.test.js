@@ -492,6 +492,7 @@ test("el Pukka afectado registra por separado la resolución bloqueada", () => {
   state = reducer(state, { type: "START_DAY" });
   state = reducer(state, { type: "START_NIGHT" });
   state.players[0].poisoned = true;
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "pukka", patch: { target: "id2", sober: false } });
   state = reducer(state, { type: "NIGHT_GOTO", step: 0, stepId: "pukka" });
   state = reducer(state, { type: "NIGHT_GOTO", step: 1, stepId: "_dawn" });
   const row = gameRecord(state).nightActions.find((a) => a.step === "pukka" && a.night === 2 && a.slot === "prev");

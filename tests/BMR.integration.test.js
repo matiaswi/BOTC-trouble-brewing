@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { createServer } from "vite";
-import { nightSteps, winCheck, isImpaired, isAliveReally } from "../src/state/logic.js";
+import { nightSteps, hasPendingNightChoice, winCheck, isImpaired, isAliveReally } from "../src/state/logic.js";
 import { deathCheck } from "../src/state/BMR.js";
 import { gameRecord, demonAttackCounts } from "../src/state/metrics.js";
 import { BMR_ROLES } from "../src/data/rolesBMR.js";
@@ -145,6 +145,23 @@ test("primera noche BMR respeta la secuencia y separa la información del Lunát
   assert.equal(nightSteps(state, 1).find((step) => step.id === "_rose").active, false);
 });
 
+test("no se avanza de noche hasta completar las selecciones requeridas", () => {
+  let state = game(["po", "godfather", "goon", "sailor", "chambermaid", "gossip", "fool", "grandmother"]);
+  const steps = nightSteps(state, 1);
+  const sailorIndex = steps.findIndex((step) => step.id === "sailor");
+  state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex, stepId: "sailor" });
+  assert.equal(hasPendingNightChoice(state, "sailor"), true);
+  const blocked = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: steps[sailorIndex + 1].id });
+  assert.equal(blocked.nights[1].stepId, "sailor");
+
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p3" } });
+  assert.equal(hasPendingNightChoice(state, "sailor"), true);
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { drunk: "p3" } });
+  assert.equal(hasPendingNightChoice(state, "sailor"), false);
+  state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: steps[sailorIndex + 1].id });
+  assert.equal(state.nights[1].stepId, steps[sailorIndex + 1].id);
+});
+
 test("Pukka envenena la primera noche y la víctima anterior muere en la segunda", () => {
   let state = game(["pukka", "godfather", "sailor", "fool", "chambermaid", "gossip", "goon", "grandmother"]);
   state = reducer(state, { type: "PUKKA_POISON", targetId: "p4" });
@@ -257,13 +274,13 @@ test("la selección provisional del Matón no se activa hasta salir del paso noc
   assert.equal(state.nights[1].goon, undefined);
   assert.equal(isImpaired(state.players[3], state), false);
 
-  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p5" } });
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p5", drunk: "p4" } });
   state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: nightSteps(state, 1)[sailorIndex + 1].id });
   assert.equal(state.nights[1].goon, undefined);
   assert.equal(isImpaired(state.players[3], state), false);
 
   state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex, stepId: "sailor" });
-  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p3" } });
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p3", drunk: "p4" } });
   state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: nightSteps(state, 1)[sailorIndex + 1].id });
   assert.equal(state.nights[1].goon.stepId, "sailor");
   assert.equal(isImpaired(state.players[3], state), true);
@@ -289,6 +306,7 @@ test("se registra quién despertó para la Sirvienta al avanzar de fase", () => 
   const steps = nightSteps(state, 1);
   const sailor = steps.findIndex((step) => step.id === "sailor");
   state = reducer(state, { type: "NIGHT_GOTO", step: sailor, stepId: "sailor" });
+  state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p3", drunk: "p3" } });
   state = reducer(state, { type: "NIGHT_NEXT_ACTIVE", fromId: "sailor" });
   assert.deepEqual(state.nights[1].woke.sailor, ["p3"]);
   const record = gameRecord(state);

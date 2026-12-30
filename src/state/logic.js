@@ -258,19 +258,113 @@ export function calculatedNightOptions(state, stepId, actorId) {
   return calculated;
 }
 
+// Interruptor de desarrollo para las pruebas nocturnas.
+// Cambialo a false para permitir avanzar aunque falten elecciones requeridas.
+// En uso normal debe permanecer en true.
+export const BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES = true;
+
 export function hasPendingNightChoice(state, stepId) {
+  if (!BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES) return false;
   if (!state.isNight) return false;
+  const night = state.night;
+  const step = nightSteps(state, night).find((s) => s.id === stepId);
+  if (!step?.active) return false;
+  const d = state.nights?.[night]?.data?.[stepId] ?? {};
+
+  const baseSlots = {
+    envenenador: ["target"], monje: ["target"], mayordomo: ["target"], diablillo: ["target"],
+    criador: ["target"], adivina: ["p1", "p2"], lavandera: ["p1", "p2"],
+    bibliotecario: ["p1", "p2"], investigador: ["p1", "p2"],
+  };
+  let requiredSlots = baseSlots[stepId] ?? [];
+
+  if (state.scriptId === "bad-moon-rising") {
+    const fixedSlots = {
+      sailor: ["target"], innkeeper: ["p1", "p2"], gambler: ["target"],
+      devilsadvocate: ["target"], exorcist: ["target"], zombuul: ["target"],
+      pukka: ["target"], shabaloth: ["p1", "p2"],
+      godfather: ["target"], gossip: ["target"],
+      chambermaid: ["p1", "p2"],
+    };
+    requiredSlots = fixedSlots[stepId] ?? [];
+    if (stepId === "po") {
+      requiredSlots = d.mode === "none" ? [] : state.poCharged || d.wasCharged
+        ? ["p1", "p2", "p3"] : ["target"];
+    }
+    if (stepId === "_lunatic_info") {
+      const count = Math.max(1, state.players.filter((p) => teamOf(p) === "minion").length);
+      requiredSlots = Array.from({ length: count }, (_, i) => `m${i + 1}`);
+      if ((d.bluffs ?? []).filter(Boolean).length < 3) return true;
+    } else if (stepId.startsWith("_lunatic_")) {
+      const lunatic = byId(state, step.holders?.[0]);
+      const count = lunatic?.drunkAs === "po"
+        ? ((d.wasCharged ?? state.lunaticPoCharged) ? 3 : 1)
+        : ({ zombuul: 1, pukka: 1, shabaloth: 2, po: 3 }[lunatic?.drunkAs] ?? 1);
+      requiredSlots = d.mode === "none" ? [] : Array.from({ length: count }, (_, i) => `c${i + 1}`);
+    }
+    if (stepId === "_revived_first_night" && state.nights?.[night]?.revivedRoles?.some((entry) => entry.roleId === "lunatic")) {
+      const count = Math.max(1, state.players.filter((p) => teamOf(p) === "minion").length);
+      requiredSlots = Array.from({ length: count }, (_, i) => `m${i + 1}`);
+      if ((d.bluffs ?? []).filter(Boolean).length < 3) return true;
+    }
+    if (stepId === "godfather" && night === 1) requiredSlots = [];
+    if (stepId === "professor" && d.used) requiredSlots = [];
+
+    if (["zombuul", "pukka", "shabaloth", "po"].includes(stepId)) {
+      const exData = state.nights?.[night]?.data?.exorcist ?? {};
+      const target = byId(state, exData.target);
+      const exorcist = holdersOf(state, "exorcist").find((p) => isAliveReally(p) && !isImpaired(p, state));
+      if (target && isDemon(target) && exorcist && exData.sober !== false) requiredSlots = [];
+    }
+  }
+
+  if (stepId === "bibliotecario") {
+    const receiver = holdersOf(state, stepId).find(isAliveReally);
+    if (receiver && !isImpaired(receiver, state) && (d.none || (!d.role && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver.id)))) {
+      requiredSlots = [];
+    }
+  }
+  if (["lavandera", "bibliotecario", "investigador"].includes(stepId)) {
+    const receiver = holdersOf(state, stepId).find(isAliveReally);
+    const zeroLibrary = stepId === "bibliotecario" && receiver && !isImpaired(receiver, state) &&
+      (d.none || (!d.role && !state.players.some((p) => teamOf(p) === "forastero" && p.id !== receiver.id)));
+    if (!zeroLibrary && !d.role) return true;
+  }
+  if (requiredSlots.some((key) => !d[key])) return true;
+  if (stepId === "diablillo" && d.target && !d.resolved) return true;
+
+  if (state.scriptId === "bad-moon-rising") {
+    if (stepId === "gambler" && !d.guess) return true;
+    if (["sailor", "innkeeper"].includes(stepId)) {
+      const actor = holdersOf(state, stepId).find(isAliveReally);
+      if (actor && !isImpaired(actor, state)) {
+        const hasTargets = stepId === "sailor" ? !!d.target : !!d.p1 && !!d.p2;
+        const drunkTargetSelected = stepId === "sailor"
+          ? d.drunk === actor.id || d.drunk === d.target
+          : [d.p1, d.p2].includes(d.drunk);
+        if (hasTargets && !drunkTargetSelected) return true;
+      }
+    }
+    if (["zombuul", "shabaloth", "po", "assassin", "godfather", "gossip"].includes(stepId)) {
+      const keys = stepId === "shabaloth" ? ["p1", "p2"]
+        : stepId === "po" && (state.poCharged || d.wasCharged) ? ["p1", "p2", "p3"]
+          : stepId === "po" && d.mode === "none" ? [] : ["target"];
+      if (keys.some((key) => d[key] && !d[`res_${key}`])) return true;
+    }
+    if (stepId === "pukka" && d.prev && !holdersOf(state, "pukka").some((p) => isImpaired(p, state)) && !d.res_prev) return true;
+    if (stepId === "professor" && d.target && !d.used) return true;
+  }
+
   if (["criador", "sepulturero"].includes(stepId)) {
-    const d = state.nights?.[state.night]?.data?.[stepId] ?? {};
     const subject = byId(state, stepId === "criador" ? d.target : state.lastExecution?.id);
     const actors = holdersOf(state, stepId);
-    const actor = stepId === "criador" ? actors.find((p) => p.death?.when === "noche" && p.death?.n === state.night) ?? actors.find((p) => p.alive) : actors.find((p) => p.alive);
+    const actor = stepId === "criador" ? actors.find((p) => p.death?.when === "noche" && p.death?.n === night) ?? actors.find(isAliveReally) : actors.find(isAliveReally);
     if (stepId === "criador" && actor && !subject) return true;
     const options = revealRoleOptions(state, actor, subject);
     return !!actor && !!options?.length && (!options.includes(d.shownRole) || (!!d.shownFor && d.shownFor !== subject?.id));
   }
   if (!["chef", "empatica", "adivina", "chambermaid"].includes(stepId)) return false;
-  const choices = state.nights?.[state.night]?.infoChoices?.[stepId] ?? {};
+  const choices = state.nights?.[night]?.infoChoices?.[stepId] ?? {};
   return holdersOf(state, stepId).filter(isAliveReally).some((p) => {
     const options = calculatedNightOptions(state, stepId, p.id);
     if (["adivina", "chambermaid"].includes(stepId) && !options.length) return true;
