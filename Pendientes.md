@@ -1,6 +1,5 @@
 
- 
-
+  
 
 SIGUIENTES PASO:
 - Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.

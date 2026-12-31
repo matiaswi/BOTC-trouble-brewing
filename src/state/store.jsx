@@ -2086,7 +2086,7 @@ function reduceState(state, action) {
       return s;
     case "TIMER_PAUSE":
       if (!s.timer.endsAt) return state;
-      s.timer.remaining = Math.max(0, s.timer.endsAt - Date.now());
+      s.timer.remaining = s.timer.endsAt - Date.now();
       s.timer.endsAt = null;
       return s;
     case "TIMER_RESET":
@@ -2099,7 +2099,6 @@ function reduceState(state, action) {
       return s;
     case "TIMER_FIRED":
       s.timer.firedAt = action.at;
-      s.timer.endsAt = null;
       s.timer.remaining = 0;
       return s;
 

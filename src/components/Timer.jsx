@@ -6,12 +6,13 @@ import { playAlarm, unlockAudio } from "../lib/sound.js";
 import { winCheck } from "../state/logic.js";
 
 export const fmt = (ms) => {
-  const s = Math.max(0, Math.floor(ms / 1000));
-  return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+  const s = Math.floor(Math.abs(ms) / 1000);
+  const sign = ms < -999 ? "-" : "";
+  return `${sign}${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 };
 
 export function remainingOf(timer, now = Date.now()) {
-  return timer.endsAt ? Math.max(0, timer.endsAt - now) : Math.max(0, timer.remaining);
+  return timer.endsAt ? timer.endsAt - now : timer.remaining;
 }
 
 /** Reloj global: detecta el fin y suena (una sola vez, aunque se refresque la página). */
@@ -34,7 +35,7 @@ export function useTimerTicker() {
       playAlarm();
     }
   }, [now, t.endsAt, t.firedAt, dispatch]);
-  return { remaining: remainingOf(t, now), running: !!t.endsAt, finished: !!t.firedAt && !t.endsAt };
+  return { remaining: remainingOf(t, now), running: !!t.endsAt, finished: !!t.firedAt };
 }
 
 const PRESETS = [3, 4, 5, 6, 8];
@@ -63,11 +64,11 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
         <div className={cn(
           "border border-ink bg-paper-raised py-2.5 text-center font-mono font-black tabular-nums",
           fullscreen ? "text-8xl sm:text-9xl" : "text-5xl",
-          finished && fullscreen && "timer-flash"
+          finished && running && fullscreen && "timer-flash"
         )}>
-          {finished ? "¡TIEMPO!" : fmt(remaining)}
+          {fmt(remaining)}
         </div>
-        <Progress value={total ? total - remaining : 0} max={total || 1} tone={finished && !fullscreen ? "paper" : finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
+        <Progress value={total ? Math.min(total, Math.max(0, total - remaining)) : 0} max={total || 1} tone={finished && !fullscreen ? "paper" : finished ? "pink" : "lime"} aria-label="Tiempo transcurrido" />
 
 
 
@@ -88,7 +89,7 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
                 onEnterFullscreen?.();
               }}
             >
-              <Play /> {remaining < total && remaining > 0 ? "Seguir" : "Iniciar"}
+              <Play /> {remaining < total && remaining > 0 ? "Seguir" : fullscreen ? "Iniciar" : "Iniciar Timer"}
             </Button>
           )}
           <Button variant="secondary" className={cn("flex-[1] min-w-0", !fullscreen && "h-11")} onClick={() => dispatch({ type: "TIMER_RESET" })}>
@@ -131,7 +132,6 @@ export default function TimerCard({ ticker, fullscreen = false, onEnterFullscree
             variant="secondary"
             className="mt-12 mx-auto w-fit px-8 bg-violet-600 text-lg font-black text-white hover:bg-violet-700"
             onClick={() => {
-              console.log("MOSTRAR TABLERO: clic detectado");
               onShowBoard?.();
             }}
           >

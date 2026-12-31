@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from "react";
-import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle } from "@streamuilib/react";
+import { Alert, Button, Card, CardContent, CardDescription, CardHeader, CardTitle, Dialog } from "@streamuilib/react";
 import { Gavel, Moon, Undo2, X } from "lucide-react";
 import { useStore } from "../state/store.jsx";
 import { alivePlayers, byId, roleName, votesNeeded, winCheck } from "../state/logic.js";
@@ -42,6 +42,7 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
   const gameEnded = !!winCheck(state);
   const panelRef = useRef(null);
   const [showAbilities, setShowAbilities] = useState(false);
+  const [confirmStartNight, setConfirmStartNight] = useState(false);
   const alive = alivePlayers(state);
   const need = votesNeeded(state);
   const executedToday = state.lastExecution?.day === state.day ? byId(state, state.lastExecution.id) : null;
@@ -50,6 +51,15 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
   const executionCheck = bmr && executionTarget && (executionTarget.alive || executionTarget.fakeDead)
     ? deathCheck(state, executionTarget.id, "ejecucion") : null;
   const hasAbilities = state.players.some((p) => ["virgen", "mayordomo", "cazador"].includes(p.role));
+  const executionHappenedToday = (state.executions ?? []).some((execution) => execution.day === state.day);
+
+  const startNight = () => {
+    setConfirmStartNight(false);
+    setExec(null);
+    setAbilityPick(null);
+    setAbilityTarget(null);
+    dispatch({ type: "START_NIGHT" });
+  };
 
   useEffect(() => {
     const onKey = (event) => {
@@ -164,10 +174,27 @@ export default function DayPanel({ setPicker, ticker, exec, setExec, abilityPick
         <Button variant="secondary" disabled={gameEnded} onClick={() => (setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "RESUME_NIGHT" }))} title="Volver a la noche anterior">
           <Undo2 /> Noche {state.night}
         </Button>
-        <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} onClick={() => (setExec(null), setAbilityPick(null), setAbilityTarget(null), dispatch({ type: "START_NIGHT" }))}>
+        <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded} onClick={() => {
+          if (executionHappenedToday) startNight();
+          else setConfirmStartNight(true);
+        }}>
           <Moon /> Iniciar Noche {state.day + 1}
         </Button>
       </div>
+
+      <Dialog
+        open={confirmStartNight}
+        title="No hubo ninguna ejecución este día. ¿Es correcto?"
+        onOpenChange={setConfirmStartNight}
+      >
+        <div className="flex flex-col gap-5">
+          <p>¿Querés iniciar la noche de todos modos?</p>
+          <div className="flex justify-center gap-4">
+            <Button variant="primary" className="w-28" onClick={startNight}>OK</Button>
+            <Button variant="secondary" className="w-28" onClick={() => setConfirmStartNight(false)}>Cancelar</Button>
+          </div>
+        </div>
+      </Dialog>
     </div>
   );
 }
