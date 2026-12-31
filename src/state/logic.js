@@ -261,7 +261,7 @@ export function calculatedNightOptions(state, stepId, actorId) {
 // Interruptor de desarrollo para las pruebas nocturnas.
 // Cambialo a false para permitir avanzar aunque falten elecciones requeridas.
 // En uso normal debe permanecer en true.
-export const BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES = false;
+export const BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES = true;
 
 export function hasPendingNightChoice(state, stepId) {
   if (!BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES) return false;

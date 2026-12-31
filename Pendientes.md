@@ -1,7 +1,5 @@
 
- 
- - Modificar el interruptor BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES 
-
+  
 
 SIGUIENTES PASO:
 - Ver cómo guardar un determinado set-up si nos gustó después de jugarlo.

@@ -147,6 +147,7 @@ export default function App() {
 
 function Header({ settings, setSettings, music, confirm, setConfirm }) {
   const { state, dispatch } = useStore();
+  const [unfinishedGameWarning, setUnfinishedGameWarning] = useState(false);
 
   return (
     <header className="sticky top-0 z-40 border-b-2 border-ink bg-paper-raised">
@@ -167,10 +168,41 @@ function Header({ settings, setSettings, music, confirm, setConfirm }) {
         <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
           {settings.dark ? <Sun /> : <Moon />}
         </Button>
-        <Button size="sm" variant={state.phase === "end" ? "pink" : "secondary"} onClick={() => setConfirm(true)}>
+        <Button size="sm" variant={state.phase === "end" ? "pink" : "secondary"} onClick={() => {
+          if (state.phase === "game" && state.startedAt && !winCheck(state)) setUnfinishedGameWarning(true);
+          else setConfirm(true);
+        }}>
           <RefreshCcw /> Nueva partida
         </Button>
       </div>
+
+      <Dialog
+        open={unfinishedGameWarning}
+        title="⚠️ Partida sin finalizar"
+        onOpenChange={setUnfinishedGameWarning}
+      >
+        <div className="flex flex-col gap-5">
+          <div className="flex flex-col gap-3">
+            <p>La partida aún no está finalizada y sus estadísticas no han sido guardadas.</p>
+            <p>Al comenzar una nueva partida, se perderá todo el historial de esta partida.</p>
+          </div>
+          <div className="flex justify-center gap-4">
+            <Button
+              variant="primary"
+              className="w-28"
+              onClick={() => {
+                setUnfinishedGameWarning(false);
+                setConfirm(true);
+              }}
+            >
+              Continuar
+            </Button>
+            <Button variant="secondary" className="w-28" onClick={() => setUnfinishedGameWarning(false)}>
+              Cancelar
+            </Button>
+          </div>
+        </div>
+      </Dialog>
 
       <Dialog
         open={confirm}
