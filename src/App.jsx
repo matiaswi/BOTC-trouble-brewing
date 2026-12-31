@@ -178,12 +178,12 @@ function Header({ settings, setSettings, music, confirm, setConfirm }) {
 
       <Dialog
         open={unfinishedGameWarning}
-        title="⚠️ Partida sin finalizar"
+        title="⚠️ Partida sin finalizar ⚠️"
         onOpenChange={setUnfinishedGameWarning}
       >
         <div className="flex flex-col gap-5">
           <div className="flex flex-col gap-3">
-            <p>La partida aún no está finalizada y sus estadísticas no han sido guardadas.</p>
+            <p>La partida aún no está terminada y sus estadísticas no han sido guardadas.</p>
             <p>Al comenzar una nueva partida, se perderá todo el historial de esta partida.</p>
           </div>
           <div className="flex justify-center gap-4">
