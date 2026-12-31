@@ -16,6 +16,7 @@ import { useNightMusic } from "./hooks/useNightMusic.js";
 import GameOver from "./components/GameOver.jsx";
 import BetsPage from "./components/BetsPage.jsx";
 import { syncVictoryHistory } from "./state/history.js";
+import { unlockAudio } from "./lib/sound.js";
 
 export default function App() {
   const { state } = useStore();
@@ -283,6 +284,16 @@ function Game({ settings, ticker, music, victorySaveFailed, onEnterTimerFullscre
   const winner = winCheck(state);
   const gameEnded = !!winner;
 
+  const startDayAndTimer = () => {
+    dispatch({ type: "START_DAY" });
+    unlockAudio();
+    if (!ticker.running) {
+      if (ticker.finished) dispatch({ type: "TIMER_RESET" });
+      dispatch({ type: "TIMER_START" });
+    }
+    onEnterTimerFullscreen();
+  };
+
   useEffect(() => {
     if (!gameEnded) return;
     const reducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -303,7 +314,7 @@ function Game({ settings, ticker, music, victorySaveFailed, onEnterTimerFullscre
       id: "phase",
       label: state.isNight ? `🌙 Noche ${state.night}` : `☀️ Día ${state.day}`,
       content: state.isNight ? (
-        <NightAssistant setPicker={setPicker} onShow={setShow} />
+        <NightAssistant setPicker={setPicker} onShow={setShow} onStartDay={startDayAndTimer} />
       ) : (
         <DayPanel
           setPicker={setPicker}

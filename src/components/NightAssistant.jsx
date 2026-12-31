@@ -140,7 +140,7 @@ export function nightDecorations(state, step, data) {
   return { highlight, selected, marks, arrows };
 }
 
-export default function NightAssistant({ setPicker, onShow }) {
+export default function NightAssistant({ setPicker, onShow, onStartDay }) {
   const { state, dispatch } = useStore();
   const gameEnded = !!winCheck(state);
   const panelRef = useRef(null);
@@ -320,7 +320,7 @@ export default function NightAssistant({ setPicker, onShow }) {
           <ChevronLeft />
         </Button>
         {isLast ? (
-          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded || pendingCalculatedChoice} onClick={() => dispatch({ type: "START_DAY" })}>
+          <Button size="lg" className="flex-1" variant={gameEnded ? "secondary" : "primary"} disabled={gameEnded || pendingCalculatedChoice} onClick={onStartDay}>
             <Sun /> Comenzar Día {n}
           </Button>
         ) : (
