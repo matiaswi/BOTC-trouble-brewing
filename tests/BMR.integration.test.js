@@ -3,7 +3,7 @@ import assert from "node:assert/strict";
 import React from "react";
 import { renderToString } from "react-dom/server";
 import { createServer } from "vite";
-import { nightSteps, hasPendingNightChoice, winCheck, isImpaired, isAliveReally } from "../src/state/logic.js";
+import { nightSteps, hasPendingNightChoice, winCheck, isImpaired, isAliveReally, BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES } from "../src/state/logic.js";
 import { deathCheck } from "../src/state/BMR.js";
 import { gameRecord, demonAttackCounts } from "../src/state/metrics.js";
 import { BMR_ROLES } from "../src/data/rolesBMR.js";
@@ -15,6 +15,7 @@ const { StoreProvider } = await server.ssrLoadModule("/src/state/store.jsx");
 const { default: NightAssistant } = await server.ssrLoadModule("/src/components/NightAssistant.jsx");
 const { default: DayPanel } = await server.ssrLoadModule("/src/components/DayPanel.jsx");
 const { default: SetupRoles } = await server.ssrLoadModule("/src/components/SetupRoles.jsx");
+const { fmt, remainingOf } = await server.ssrLoadModule("/src/components/Timer.jsx");
 await server.close();
 
 function game(roles, options = {}) {
@@ -145,21 +146,33 @@ test("primera noche BMR respeta la secuencia y separa la información del Lunát
   assert.equal(nightSteps(state, 1).find((step) => step.id === "_rose").active, false);
 });
 
-test("no se avanza de noche hasta completar las selecciones requeridas", () => {
+test("el interruptor controla el avance nocturno con selecciones pendientes", () => {
   let state = game(["po", "godfather", "goon", "sailor", "chambermaid", "gossip", "fool", "grandmother"]);
   const steps = nightSteps(state, 1);
   const sailorIndex = steps.findIndex((step) => step.id === "sailor");
   state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex, stepId: "sailor" });
-  assert.equal(hasPendingNightChoice(state, "sailor"), true);
+  assert.equal(hasPendingNightChoice(state, "sailor"), BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES);
   const blocked = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: steps[sailorIndex + 1].id });
-  assert.equal(blocked.nights[1].stepId, "sailor");
+  assert.equal(blocked.nights[1].stepId, BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES ? "sailor" : steps[sailorIndex + 1].id);
 
   state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { target: "p3" } });
-  assert.equal(hasPendingNightChoice(state, "sailor"), true);
+  assert.equal(hasPendingNightChoice(state, "sailor"), BLOCK_NIGHT_ADVANCE_WITH_PENDING_CHOICES);
   state = reducer(state, { type: "NIGHT_DATA", stepId: "sailor", patch: { drunk: "p3" } });
   assert.equal(hasPendingNightChoice(state, "sailor"), false);
   state = reducer(state, { type: "NIGHT_GOTO", step: sailorIndex + 1, stepId: steps[sailorIndex + 1].id });
   assert.equal(state.nights[1].stepId, steps[sailorIndex + 1].id);
+});
+
+test("el timer conserva el tiempo negativo y lo muestra como sobretiempo", () => {
+  assert.equal(fmt(0), "0:00");
+  assert.equal(fmt(-1_000), "-0:01");
+  assert.equal(fmt(-61_000), "-1:01");
+  assert.equal(remainingOf({ endsAt: 10_000, remaining: 0 }, 12_500), -2_500);
+  assert.equal(remainingOf({ endsAt: null, remaining: -2_500 }, 12_500), -2_500);
+  let state = initialState();
+  state.timer.endsAt = 10_000;
+  state = reducer(state, { type: "TIMER_FIRED", at: 10_000 });
+  assert.equal(state.timer.endsAt, 10_000, "al dispararse la alarma el timer continúa avanzando");
 });
 
 test("Pukka envenena la primera noche y la víctima anterior muere en la segunda", () => {
