@@ -951,8 +951,8 @@ const TABLES = [
   { file: "cambios_de_roles_y_alineacion.csv", columns: PLAYER_CHANGE_COLUMNS, rows: (g) => numbered(g.playerChanges ?? []), description: "Una fila por cambio efectivo de rol o alineación, en orden de ocurrencia. Incluye el estado anterior y nuevo y la causa." },
 ];
 
-/** CSV y una guía de texto para una o varias partidas. */
-export function exportFiles(records) {
+/** CSV y una guía de texto para una o varias partidas. Si se pasa bets, se agrega apuestas.csv. */
+export function exportFiles(records, bets = null) {
   const derived = records.map((g) => {
     const phases = phaseStats(g);
     return { g, x: { deaths: deathsOf(g), resurrections: resurrectionsOf(g), phases,
@@ -970,6 +970,22 @@ export function exportFiles(records) {
     const rows = derived.flatMap(({ g, x }) => t.rows(g, x).map((row) => columns.map(([, get]) => get(g, row, x))));
     return { name: t.file, data: CSV_BOM + toCsv(header, rows), rowCount: rows.length, columns: header, description: t.description };
   });
+  if (Array.isArray(bets)) {
+    const columns = [
+      ["orden_apuesta", (bet) => bet.order],
+      ["fecha_hora", (bet) => bet.dateTime ?? ""],
+      ["nombre", (bet) => bet.name ?? ""],
+      ["nombre_normalizado", (bet) => bet.normalizedName ?? ""],
+      ["texto_de_la_apuesta", (bet) => bet.text ?? ""],
+    ];
+    csvFiles.push({
+      name: "apuestas.csv",
+      data: CSV_BOM + toCsv(columns.map(([name]) => name), bets.map((bet) => columns.map(([, get]) => get(bet)))),
+      rowCount: bets.length,
+      columns: columns.map(([name]) => name),
+      description: "Una fila por apuesta confirmada. orden_apuesta es consecutivo y global entre las apuestas guardadas. fecha_hora usa la hora local e incluye segundos. nombre_normalizado queda vacío para completar manualmente. Se incluye al exportar el historial, no en la exportación de una partida única. Eliminar todo el historial también elimina las apuestas; eliminar solo una partida no las elimina porque no tienen partida_id.",
+    });
+  }
   const guide = [
     "GUÍA DE LOS DATOS EXPORTADOS",
     "",

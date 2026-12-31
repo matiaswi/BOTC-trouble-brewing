@@ -2,6 +2,7 @@
 // Se guarda aparte de la partida en curso: "Nueva partida" no lo borra.
 import { winCheck } from "./logic.js";
 import { gameRecord } from "./metrics.js";
+import { clearBets } from "./bets.js";
 
 const HISTORY_KEY = "botc-moderador:history:v1";
 const MAX_GAMES = 200;
@@ -50,7 +51,11 @@ export const saveGame = (record) => (record?.id ? saveHistory([...loadHistory().
 
 export const removeGame = (id) => saveHistory(loadHistory().filter((g) => g.id !== id));
 
-export const clearHistory = () => saveHistory([]);
+export function clearHistory() {
+  const clearedGames = saveHistory([]);
+  if (clearedGames === null) return null;
+  return clearBets() ? clearedGames : null;
+}
 
 /** Guarda una victoria apenas aparece y la quita si se deshace dentro de la misma partida. */
 export function syncVictoryHistory(state, previous = null) {

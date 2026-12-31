@@ -14,6 +14,7 @@ import { ROLES, TEAM_COLORS } from "./data/roles.js";
 import { SCRIPTS, enabledScriptId } from "./data/scripts.js";
 import { useNightMusic } from "./hooks/useNightMusic.js";
 import GameOver from "./components/GameOver.jsx";
+import BetsPage from "./components/BetsPage.jsx";
 import { syncVictoryHistory } from "./state/history.js";
 
 export default function App() {
@@ -22,6 +23,7 @@ export default function App() {
   const [timerFullscreen, setTimerFullscreen] = useState(false);
   const [confirmBoardReturn, setConfirmBoardReturn] = useState(false);
   const [confirm, setConfirm] = useState(false);
+  const [showBetsPage, setShowBetsPage] = useState(false);
   const setSettings = (s) => {
     setSettingsRaw(s);
     saveSettings(s);
@@ -119,22 +121,30 @@ export default function App() {
             music={music}
             confirm={confirm}
             setConfirm={setConfirm}
+            canOpenBets={state.phase === "seats" || state.phase === "roles"}
+            onOpenBets={() => setShowBetsPage(true)}
           />
           <main className="mx-auto max-w-[1600px] px-3 pt-4 pb-0 sm:px-5">
-            {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
-            {state.phase === "roles" && (
-              <SetupRoles settings={settings} onNewGame={() => setConfirm(true)} />
+            {showBetsPage ? (
+              <BetsPage onBack={() => setShowBetsPage(false)} />
+            ) : (
+              <>
+                {state.phase === "seats" && <SetupSeats settings={settings} setSettings={setSettings} />}
+                {state.phase === "roles" && (
+                  <SetupRoles settings={settings} onNewGame={() => setConfirm(true)} />
+                )}
+                {state.phase === "game" && (
+                  <Game
+                    settings={settings}
+                    ticker={ticker}
+                    music={music}
+                    victorySaveFailed={victorySaveFailed}
+                    onEnterTimerFullscreen={() => setTimerFullscreen(true)}
+                  />
+                )}
+                {state.phase === "end" && <GameOver />}
+              </>
             )}
-            {state.phase === "game" && (
-              <Game
-                settings={settings}
-                ticker={ticker}
-                music={music}
-                victorySaveFailed={victorySaveFailed}
-                onEnterTimerFullscreen={() => setTimerFullscreen(true)}
-              />
-            )}
-            {state.phase === "end" && <GameOver />}
           </main>
           <AlertsDialog />
         </>
@@ -145,7 +155,7 @@ export default function App() {
 
 // ---------------------------------------------------------------------------
 
-function Header({ settings, setSettings, music, confirm, setConfirm }) {
+function Header({ settings, setSettings, music, confirm, setConfirm, canOpenBets, onOpenBets }) {
   const { state, dispatch } = useStore();
   const [unfinishedGameWarning, setUnfinishedGameWarning] = useState(false);
 
@@ -161,19 +171,31 @@ function Header({ settings, setSettings, music, confirm, setConfirm }) {
             <div className="text-xs text-ink-muted">{SCRIPTS.find((s) => s.id === enabledScriptId(state.scriptId))?.name}</div>
           </div>
         </div>
-        <Button size="sm" variant={music.status === "blocked" ? "pink" : "secondary"} disabled={music.status === "loading"} onClick={music.toggle} aria-pressed={music.enabled}>
-          {music.status === "blocked" ? <span aria-hidden="true">🔊</span> : music.enabled ? <Volume2 /> : <VolumeX />}
-          {music.status === "loading" ? "Cargando música…" : music.status === "error" ? "Reintentar música" : music.status === "blocked" ? "Activar música automática" : "Música"}
-        </Button>
-        <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
-          {settings.dark ? <Sun /> : <Moon />}
-        </Button>
-        <Button size="sm" variant={state.phase === "end" ? "pink" : "secondary"} onClick={() => {
-          if (state.phase === "game" && state.startedAt && !winCheck(state)) setUnfinishedGameWarning(true);
-          else setConfirm(true);
-        }}>
-          <RefreshCcw /> Nueva partida
-        </Button>
+        <div
+          className="flex max-w-full flex-wrap items-center justify-end gap-2"
+          style={{
+            transform: `translateX(calc(clamp(0px, calc((100vw - 1500px) / 2), 50px) + ${state.phase === "game" || state.phase === "end" ? "32px" : "0px"}))`,
+          }}
+        >
+          {canOpenBets && (
+            <Button size="sm" variant="secondary" onClick={onOpenBets}>
+              Apuestas
+            </Button>
+          )}
+          <Button size="sm" variant={music.status === "blocked" ? "pink" : "secondary"} disabled={music.status === "loading"} onClick={music.toggle} aria-pressed={music.enabled}>
+            {music.status === "blocked" ? <span aria-hidden="true">🔊</span> : music.enabled ? <Volume2 /> : <VolumeX />}
+            {music.status === "loading" ? "Cargando música…" : music.status === "error" ? "Reintentar música" : music.status === "blocked" ? "Activar música automática" : "Música"}
+          </Button>
+          <Button size="icon" variant="secondary" className="size-9" aria-label="Modo oscuro" onClick={() => setSettings({ ...settings, dark: !settings.dark })}>
+            {settings.dark ? <Sun /> : <Moon />}
+          </Button>
+          <Button size="sm" variant={state.phase === "end" ? "pink" : "secondary"} onClick={() => {
+            if (state.phase === "game" && state.startedAt && !winCheck(state)) setUnfinishedGameWarning(true);
+            else setConfirm(true);
+          }}>
+            <RefreshCcw /> Nueva partida
+          </Button>
+        </div>
       </div>
 
       <Dialog

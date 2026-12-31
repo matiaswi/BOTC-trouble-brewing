@@ -4,6 +4,7 @@ import { Trash2, UserPlus, ArrowRight, RotateCw, ClipboardList, Download } from 
 import { useStore } from "../state/store.jsx";
 import { MAX_PLAYERS, MIN_PLAYERS } from "../data/roles.js";
 import { clearHistory, loadHistory } from "../state/history.js";
+import { loadBets } from "../state/bets.js";
 import { downloadHistoryExport } from "../state/exportHistory.js";
 import SeatCircle from "./SeatCircle.jsx";
 
@@ -13,6 +14,7 @@ export default function SetupSeats({ settings, setSettings }) {
   const [bulk, setBulk] = useState("");
   const [showBulk, setShowBulk] = useState(false);
   const [historyCount, setHistoryCount] = useState(() => loadHistory().length);
+  const [betCount, setBetCount] = useState(() => loadBets().length);
   const [confirmClearHistory, setConfirmClearHistory] = useState(false);
   const [historyDeleteFailed, setHistoryDeleteFailed] = useState(false);
   const count = state.players.length;
@@ -37,12 +39,14 @@ export default function SetupSeats({ settings, setSettings }) {
       return;
     }
     setHistoryCount(loadHistory().length);
+    setBetCount(loadBets().length);
     setHistoryDeleteFailed(false);
     setConfirmClearHistory(false);
   };
   const exportHistory = () => {
     const history = loadHistory();
     setHistoryCount(history.length);
+    setBetCount(loadBets().length);
     downloadHistoryExport(history);
   };
 
@@ -70,13 +74,13 @@ export default function SetupSeats({ settings, setSettings }) {
             disabled={historyCount === 0}
             onClick={exportHistory}
           >
-            <Download /> Exportar historial ({historyCount} {historyCount === 1 ? "partida" : "partidas"})
+            <Download /> Exportar historial ({historyCount} {historyCount === 1 ? "partida" : "partidas"}{betCount ? ` · ${betCount} ${betCount === 1 ? "apuesta" : "apuestas"}` : ""})
           </Button>
           <Button
             size="sm"
             variant="pink"
             className="order-2 whitespace-nowrap px-2"
-            disabled={historyCount === 0}
+            disabled={historyCount === 0 && betCount === 0}
             onClick={() => {
               setHistoryDeleteFailed(false);
               setConfirmClearHistory(true);
@@ -206,7 +210,9 @@ export default function SetupSeats({ settings, setSettings }) {
         }
       >
         <p className="text-sm">
-          {historyCount === 1 ? "Se eliminará la partida guardada" : `Se eliminarán las ${historyCount} partidas guardadas`} en este dispositivo.<br /><br />
+          {historyCount === 1 ? "Se eliminará la partida guardada" : `Se eliminarán las ${historyCount} partidas guardadas`} en este dispositivo.
+          {betCount > 0 && <><br />También se eliminarán las {betCount} {betCount === 1 ? "apuesta guardada" : "apuestas guardadas"}.</>}
+          <br /><br />
           ADVERTENCIA: Esta acción no se puede deshacer.
         </p>
         {historyDeleteFailed && <p className="mt-2 text-sm font-semibold">No se pudo borrar el historial en este navegador.</p>}
