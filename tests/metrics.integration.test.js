@@ -5,7 +5,8 @@ import { demonAttackCounts, exportFileName, gameRecord, exportFiles } from "../s
 import { makeZip } from "../src/lib/zip.js";
 import { aggregateHistory, createHistoryPdf } from "../src/state/historyPdf.js";
 import { csvCell } from "../src/lib/csv.js";
-import { loadHistory, saveGame, removeGame, syncVictoryHistory } from "../src/state/history.js";
+import { clearHistory, loadHistory, saveGame, removeGame, syncVictoryHistory } from "../src/state/history.js";
+import { loadBets, saveBet } from "../src/state/bets.js";
 import { actorStatus, calculatedNightOptions, calculatedNightValues, revealRoleOptions, nightSteps } from "../src/state/logic.js";
 
 const server = await createServer({ configFile: false, server: { middlewareMode: true }, appType: "custom" });
@@ -687,6 +688,35 @@ test("los ataques del Demonio cuentan solo decisiones resueltas y distinguen las
     { step: "envenenador", slot: "target", result: "envenenado" },
   ];
   assert.deepEqual(demonAttackCounts({ nightActions: actions }), { total: 4, withDeath: 3 });
+});
+
+test("apuestas usa orden global, conserva la fecha local y exporta el esquema acordado", () => {
+  const previousStorage = globalThis.localStorage;
+  const values = new Map();
+  globalThis.localStorage = {
+    getItem: (key) => values.get(key) ?? null,
+    setItem: (key, value) => values.set(key, value),
+    removeItem: (key) => values.delete(key),
+  };
+  try {
+    const first = saveBet({ name: "Ana", text: "Gana el Bien", at: new Date(2027, 0, 2, 3, 4, 5).getTime() });
+    const second = saveBet({ name: "Pato", text: "El Diablillo sobrevive", at: new Date(2027, 0, 2, 3, 5, 6).getTime() });
+    assert.deepEqual([first.order, second.order], [1, 2]);
+    assert.equal(first.dateTime, "2027-01-02 03:04:05");
+    assert.equal(first.normalizedName, "");
+    const file = exportFiles([], loadBets()).find((item) => item.name === "apuestas.csv");
+    const rows = file.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
+    assert.equal(rows[0], "orden_apuesta,fecha_hora,nombre,nombre_normalizado,texto_de_la_apuesta");
+    assert.match(rows[1], /^1,2027-01-02 03:04:05,Ana,,Gana el Bien$/);
+    assert.match(rows[2], /^2,2027-01-02 03:05:06,Pato,,El Diablillo sobrevive$/);
+    const guide = exportFiles([], loadBets()).find((item) => item.name === "LEEME.txt").data;
+    assert.match(guide, /apuestas\.csv/);
+    assert.equal(clearHistory(), 0);
+    assert.equal(loadBets().length, 0, "Eliminar todo el historial también borra las apuestas");
+  } finally {
+    if (previousStorage === undefined) delete globalThis.localStorage;
+    else globalThis.localStorage = previousStorage;
+  }
 });
 
 test("el detalle del ataque redirigido identifica a la víctima por su rol", () => {

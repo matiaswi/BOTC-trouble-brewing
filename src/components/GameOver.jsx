@@ -20,6 +20,7 @@ import { clearHistory, loadHistory, removeGame, saveGame } from "../state/histor
 import { makeZip } from "../lib/zip.js";
 import { downloadBlob } from "../lib/download.js";
 import { downloadHistoryExport } from "../state/exportHistory.js";
+import { loadBets } from "../state/bets.js";
 import { ROLES, TEAMS, TEAM_COLORS } from "../data/roles.js";
 
 
@@ -34,6 +35,7 @@ export default function GameOver() {
   const { state, dispatch } = useStore();
   const record = useMemo(() => gameRecord(state), [state]);
   const [history, setHistory] = useState(loadHistory);
+  const [bets, setBets] = useState(loadBets);
   const [confirmClear, setConfirmClear] = useState(false);
   const [deleteFailed, setDeleteFailed] = useState(false);
   // Partidas viejas que se borraron del historial por falta de espacio (null: esta no se pudo guardar).
@@ -65,6 +67,7 @@ export default function GameOver() {
     }
     dispatch({ type: "EXCLUDE_FROM_HISTORY" });
     setHistory(loadHistory());
+    setBets(loadBets());
     setConfirmClear(false);
     setDeleteFailed(false);
     setTrimmed(0);
@@ -90,7 +93,7 @@ export default function GameOver() {
           </CardHeader>
           <CardContent className="flex flex-col gap-2">
             <Button size="lg" variant="primary" className="h-14" disabled={!history.length} onClick={exportHistory}>
-              <Download /> Exportar historial ({history.length} {history.length === 1 ? "partida" : "partidas"})
+              <Download /> Exportar historial ({history.length} {history.length === 1 ? "partida" : "partidas"}{bets.length ? ` · ${bets.length} ${bets.length === 1 ? "apuesta" : "apuestas"}` : ""})
             </Button>
             <Button size="lg" variant="secondary" className="h-10" onClick={exportGame}>
               <Download /> Exportar esta partida
@@ -107,10 +110,11 @@ export default function GameOver() {
               )
             )}
             {deleteFailed && <p className="text-xs font-semibold">⚠️ No se pudo borrar el historial en este navegador.</p>}
-            {history.length > 0 &&
+            {(history.length > 0 || bets.length > 0) &&
               (confirmClear ? (
                 <div className="flex flex-wrap items-center justify-between gap-1">
                   <span className="mb-1 w-full text-xs font-semibold">¿Qué querés eliminar?</span>
+                  <span className="mb-1 w-full text-xs">“Todo el historial” también elimina {bets.length} {bets.length === 1 ? "apuesta" : "apuestas"}. “Solo esta partida” conserva las apuestas.</span>
                   <Button size="sm" variant="secondary" className="min-w-[100px]" onClick={() => setConfirmClear(false)}>
                     Cancelar
                   </Button>
