@@ -22,6 +22,7 @@ export async function downloadHistoryExport(history, at = Date.now()) {
     const zipEntries = files
       .filter(({ name }) => name.toLowerCase() === "leeme.txt")
       .map(({ name, data }) => ({ name, data }));
+    zipEntries.push({ name: "CSVs/", data: new Uint8Array() });
     zipEntries.push({
       name: "botc-historial-datos.xlsm",
       data: new Uint8Array(await workbook.arrayBuffer()),
