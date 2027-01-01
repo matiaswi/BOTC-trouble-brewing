@@ -990,7 +990,7 @@ export function exportFiles(records, bets = null) {
     "GUÍA DE LOS DATOS EXPORTADOS",
     "",
     `Partidas incluidas: ${records.length}. Archivos CSV: ${csvFiles.length}.`,
-    "Los CSV están en UTF-8 con BOM, separados por comas y con encabezados en la primera fila.",
+    "Los CSV están en UTF-8 con BOM, separados por punto y coma y con encabezados en la primera fila.",
     "",
     "",
     "CÓMO RELACIONAR LOS ARCHIVOS",

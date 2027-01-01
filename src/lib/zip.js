@@ -37,19 +37,22 @@ export function makeZip(files, when = new Date()) {
 
   for (const file of files) {
     const name = enc.encode(file.name);
-    const data = typeof file.data === "string" ? enc.encode(file.data) : file.data;
-    const crc = crc32(data);
+    const isPrecompressed = file.compressedData instanceof Uint8Array;
+    const data = isPrecompressed ? file.compressedData : typeof file.data === "string" ? enc.encode(file.data) : file.data;
+    const compressionMethod = isPrecompressed ? file.compressionMethod : 0;
+    const uncompressedSize = isPrecompressed ? file.uncompressedSize : data.length;
+    const crc = isPrecompressed ? file.crc >>> 0 : crc32(data);
 
     const head = new DataView(new ArrayBuffer(30));
     head.setUint32(0, 0x04034b50, true); // firma del encabezado local
     head.setUint16(4, 20, true); // versión necesaria: 2.0
     head.setUint16(6, UTF8_NAMES, true);
-    head.setUint16(8, 0, true); // sin compresión
+    head.setUint16(8, compressionMethod, true);
     head.setUint16(10, time, true);
     head.setUint16(12, date, true);
     head.setUint32(14, crc, true);
     head.setUint32(18, data.length, true); // tamaño comprimido
-    head.setUint32(22, data.length, true); // tamaño original
+    head.setUint32(22, uncompressedSize, true);
     head.setUint16(26, name.length, true);
     head.setUint16(28, 0, true); // sin campo extra
     local.push(head, name, data);
@@ -59,12 +62,12 @@ export function makeZip(files, when = new Date()) {
     entry.setUint16(4, 20, true); // hecho por: MS-DOS, versión 2.0
     entry.setUint16(6, 20, true);
     entry.setUint16(8, UTF8_NAMES, true);
-    entry.setUint16(10, 0, true);
+    entry.setUint16(10, compressionMethod, true);
     entry.setUint16(12, time, true);
     entry.setUint16(14, date, true);
     entry.setUint32(16, crc, true);
     entry.setUint32(20, data.length, true);
-    entry.setUint32(24, data.length, true);
+    entry.setUint32(24, uncompressedSize, true);
     entry.setUint16(28, name.length, true);
     // 30-41: campo extra, comentario, disco, atributos: todo en 0
     entry.setUint32(42, offset, true); // dónde empieza el encabezado local

@@ -1,10 +1,12 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
 import { createServer } from "vite";
 import { demonAttackCounts, exportFileName, gameRecord, exportFiles } from "../src/state/metrics.js";
 import { makeZip } from "../src/lib/zip.js";
 import { aggregateHistory, createHistoryPdf } from "../src/state/historyPdf.js";
-import { csvCell } from "../src/lib/csv.js";
+import { csvCell, toCsv } from "../src/lib/csv.js";
+import { buildXlsmFromTemplate, parseCsvRows, readZipEntries } from "../src/lib/xlsm.js";
 import { clearHistory, loadHistory, saveGame, removeGame, syncVictoryHistory } from "../src/state/history.js";
 import { loadBets, saveBet } from "../src/state/bets.js";
 import { actorStatus, calculatedNightOptions, calculatedNightValues, revealRoleOptions, nightSteps } from "../src/state/logic.js";
@@ -32,8 +34,8 @@ test("las alineaciones exportadas reflejan al jugador al actuar, incluso si camb
   assert.equal(action.actorAlignment, "mal");
   assert.equal(action.targetAlignment, "bien");
   const lines = exportFiles([record]).find((f) => f.name === "acciones_nocturnas.csv").data.replace(/^\uFEFF/, "").split(/\r?\n/);
-  const header = lines[0].split(",");
-  const row = lines[1].split(",");
+  const header = lines[0].split(";");
+  const row = lines[1].split(";");
   assert.equal(row[header.indexOf("actor_equipo")], "Mal");
   assert.equal(row[header.indexOf("objetivo_equipo")], "Bien");
 });
@@ -58,15 +60,15 @@ test("las fases conservan su tipo y suman bien las duraciones de noche y día", 
   assert.equal(record.daysMs, 120_000);
   const files = exportFiles([record]);
   const games = files.find((file) => file.name === "partidas.csv");
-  const gameHeader = games.data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
-  const gameValues = games.data.replace(/^\uFEFF/, "").split(/\r?\n/)[1].split(",");
+  const gameHeader = games.data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(";");
+  const gameValues = games.data.replace(/^\uFEFF/, "").split(/\r?\n/)[1].split(";");
   assert.equal(gameValues[gameHeader.indexOf("duracion_noches_seg")], "180");
   assert.equal(gameValues[gameHeader.indexOf("duracion_dias_seg")], "120");
 
   const phases = files.find((file) => file.name === "fases.csv");
   const phaseLines = phases.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-  const phaseHeader = phaseLines[0].split(",");
-  const phaseRows = phaseLines.slice(1).map((line) => line.split(","));
+  const phaseHeader = phaseLines[0].split(";");
+  const phaseRows = phaseLines.slice(1).map((line) => line.split(";"));
   assert.ok(phaseHeader.includes("numero_fase"));
   assert.deepEqual(phaseRows.map((row) => row[phaseHeader.indexOf("fase")]), ["N1", "D1", "N2"]);
   assert.deepEqual(phaseRows.map((row) => row[phaseHeader.indexOf("duracion_seg")]), ["60", "120", "120"]);
@@ -82,8 +84,8 @@ test("partidas.csv exporta el rol y los bluffs de cada Minion sin columnas de no
   };
   const csv = exportFiles([record]).find((file) => file.name === "partidas.csv").data.replace(/^\uFEFF/, "");
   const [headerLine, rowLine] = csv.trim().split(/\r?\n/);
-  const header = headerLine.split(",");
-  const row = rowLine.split(",");
+  const header = headerLine.split(";");
+  const row = rowLine.split(";");
   assert.equal(header.some((column) => /^(?:\d+_minion|minion_\d+)_jugador$/.test(column)), false);
   assert.equal(row[header.indexOf("minion_1_rol")], "Envenenador");
   assert.equal(row[header.indexOf("minion_1_bluff_1")], "Chef");
@@ -104,7 +106,7 @@ test("eventos.csv omite numero_fase y conserva la fase completa", () => {
     result: { team: "bien", reason: "" },
   });
   const csv = exportFiles([record]).find((file) => file.name === "eventos.csv");
-  const header = csv.data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
+  const header = csv.data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(";");
   assert.deepEqual(header, [
     "partida_id", "orden_evento", "fase", "tipo_fase", "texto",
   ]);
@@ -139,8 +141,8 @@ test("cantidad_acciones_nocturnas cuenta decisiones únicas y no objetivos", () 
   ];
   const csv = exportFiles([record]).find((file) => file.name === "fases.csv");
   const lines = csv.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-  const header = lines[0].split(",");
-  assert.equal(lines[1].split(",")[header.indexOf("cantidad_acciones_nocturnas")], "3");
+  const header = lines[0].split(";");
+  assert.equal(lines[1].split(";")[header.indexOf("cantidad_acciones_nocturnas")], "3");
 });
 
 test("acciones nocturnas antiguas sin accion_id agrupan los objetivos del mismo rol y actor", () => {
@@ -162,8 +164,8 @@ test("acciones nocturnas antiguas sin accion_id agrupan los objetivos del mismo 
   ];
   const csv = exportFiles([record]).find((file) => file.name === "fases.csv");
   const lines = csv.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-  const header = lines[0].split(",");
-  assert.equal(lines[1].split(",")[header.indexOf("cantidad_acciones_nocturnas")], "3");
+  const header = lines[0].split(";");
+  assert.equal(lines[1].split(";")[header.indexOf("cantidad_acciones_nocturnas")], "3");
 });
 
 test("vivos al inicio se captura por fase e incluye al Zombuul con muerte aparente", () => {
@@ -189,8 +191,8 @@ test("vivos al inicio se captura por fase e incluye al Zombuul con muerte aparen
 
   const csv = exportFiles([gameRecord(state)]).find((file) => file.name === "fases.csv");
   const lines = csv.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-  const header = lines[0].split(",");
-  const day = lines.slice(1).map((line) => line.split(",")).find((row) => row[header.indexOf("fase")] === "D1");
+  const header = lines[0].split(";");
+  const day = lines.slice(1).map((line) => line.split(";")).find((row) => row[header.indexOf("fase")] === "D1");
   assert.ok(header.includes("jugadores_vivos_al_inicio_asientos"));
   assert.ok(header.includes("jugadores_muertos_asientos"));
   assert.ok(header.includes("jugadores_ejecutados_asientos"));
@@ -324,7 +326,7 @@ test("accion_id se comparte entre objetivos, persiste al corregir y distingue ac
   assert.notEqual(record.dayActions[0].actionId, firstId);
   assert.match(record.dayActions[0].actionId, /^A\d{4,}$/);
   for (const file of exportFiles([record]).filter((f) => /^acciones_.*\.csv$/.test(f.name))) {
-    assert.match(file.data, /partida_id,accion_id,/);
+    assert.match(file.data, /partida_id;accion_id;/);
   }
 });
 
@@ -532,7 +534,7 @@ test("los CSV guardan los estados del actor al actuar y en el orden solicitado",
   const files = exportFiles([gameRecord(state)]);
   for (const name of ["acciones_diurnas.csv", "acciones_nocturnas.csv"]) {
     const file = files.find((f) => f.name === name);
-    const header = file.data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
+    const header = file.data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(";");
     assert.ok(header.includes("partida_id"));
     assert.ok(header.includes("actor_asiento"));
     assert.ok(header.includes("objetivo_asiento"));
@@ -540,7 +542,7 @@ test("los CSV guardan los estados del actor al actuar y en el orden solicitado",
     assert.ok(!header.includes("objetivo_jugador"));
     const i = header.indexOf("actor_envenenado");
     assert.deepEqual(header.slice(i, i + 4), ["actor_envenenado", "actor_borracho", "actor_rol_borracho", "actor_sobrio"]);
-    const row = file.data.split(/\r?\n/)[1].split(",");
+    const row = file.data.split(/\r?\n/)[1].split(";");
     assert.deepEqual(row.slice(i, i + 4), name.includes("nocturnas") ? ["1", "1", "1", "0"] : ["1", "1", "0", "0"]);
   }
 });
@@ -633,8 +635,8 @@ test("valores_posibles repite el único cálculo si el actor estaba sobrio", () 
   ];
   const csv = exportFiles([record]).find((file) => file.name === "acciones_nocturnas.csv");
   const lines = csv.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-  const header = lines[0].split(",");
-  const values = lines.slice(1).map((line) => line.split(",")[header.indexOf("valores_posibles")]);
+  const header = lines[0].split(";");
+  const values = lines.slice(1).map((line) => line.split(";")[header.indexOf("valores_posibles")]);
   assert.deepEqual(values, ["2", "", ""]);
 });
 
@@ -706,9 +708,9 @@ test("apuestas usa orden global, conserva la fecha local y exporta el esquema ac
     assert.equal(first.normalizedName, "");
     const file = exportFiles([], loadBets()).find((item) => item.name === "apuestas.csv");
     const rows = file.data.replace(/^\uFEFF/, "").trim().split(/\r?\n/);
-    assert.equal(rows[0], "orden_apuesta,fecha_hora,nombre,nombre_normalizado,texto_de_la_apuesta");
-    assert.match(rows[1], /^1,2027-01-02 03:04:05,Ana,,Gana el Bien$/);
-    assert.match(rows[2], /^2,2027-01-02 03:05:06,Pato,,El Diablillo sobrevive$/);
+    assert.equal(rows[0], "orden_apuesta;fecha_hora;nombre;nombre_normalizado;texto_de_la_apuesta");
+    assert.match(rows[1], /^1;2027-01-02 03:04:05;Ana;;Gana el Bien$/);
+    assert.match(rows[2], /^2;2027-01-02 03:05:06;Pato;;El Diablillo sobrevive$/);
     const guide = exportFiles([], loadBets()).find((item) => item.name === "LEEME.txt").data;
     assert.match(guide, /apuestas\.csv/);
     assert.equal(clearHistory(), 0);
@@ -902,7 +904,7 @@ test("una partida registra elecciones, ejecuciones, victoria y los CSV con guía
   assert.match(executionsHeader, /causa_de_la_no_muerte/);
   assert.doesNotMatch(executionsHeader, /causa_sin_muerte/);
   for (const fileName of ["muertes.csv", "resurrecciones.csv", "ejecuciones.csv"]) {
-    const header = files.find((file) => file.name === fileName).data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
+    const header = files.find((file) => file.name === fileName).data.replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(";");
     assert.ok(header.includes("partida_id"), `${fileName} debe conservar partida_id`);
     assert.ok(header.includes("asiento"), `${fileName} debe conservar asiento`);
     assert.ok(!header.includes("jugador"), `${fileName} ya no debe exportar jugador`);
@@ -911,6 +913,7 @@ test("una partida registra elecciones, ejecuciones, victoria y los CSV con guía
   assert.match(guide, /\r\n\r\n\r\nCÓMO RELACIONAR LOS ARCHIVOS/);
   assert.match(guide, /\r\n\r\n\r\nCONTENIDO DE CADA CSV/);
   assert.match(guide, /Partidas incluidas: 1/);
+  assert.match(guide, /separados por punto y coma/);
   assert.match(guide, /jugadores\.csv — 7 filas de datos/);
   assert.match(guide, /partida_id \+ asiento\./);
   assert.match(guide, /CÓMO RELACIONAR LOS ARCHIVOS\r\n\r\npartida_id/);
@@ -922,21 +925,21 @@ test("una partida registra elecciones, ejecuciones, victoria y los CSV con guía
     "Los indicadores booleanos usan 1 = sí y 0 = no.",
   ]);
   const statusEvents = files.find((f) => f.name === "cambios_de_estado.csv").data.replace(/^\uFEFF/, "");
-  assert.match(statusEvents, /envenenado,comienzo/);
-  assert.doesNotMatch(statusEvents, /envenenado,fin/);
-  const statusEventHeader = statusEvents.split(/\r?\n/)[0].split(",");
+  assert.match(statusEvents, /envenenado;comienzo/);
+  assert.doesNotMatch(statusEvents, /envenenado;fin/);
+  const statusEventHeader = statusEvents.split(/\r?\n/)[0].split(";");
   assert.ok(statusEventHeader.includes("partida_id"));
   assert.ok(statusEventHeader.includes("asiento"));
   assert.ok(statusEventHeader.includes("fuente_asiento"));
   assert.ok(!statusEventHeader.includes("jugador"));
   assert.ok(!statusEventHeader.includes("fuente_jugador"));
   const statusPhases = files.find((f) => f.name === "estados_por_fase.csv").data.replace(/^\uFEFF/, "");
-  assert.ok(!statusPhases.split(/\r?\n/)[0].split(",").includes("jugador"));
-  assert.match(statusPhases, /,N1,5,Chef,Bien,Chef,Bien,0,1,,1,0,0,,0/);
-  assert.match(statusPhases, /,D1,5,Chef,Bien,Chef,Bien,1,1,,1,0,0,,0/);
+  assert.ok(!statusPhases.split(/\r?\n/)[0].split(";").includes("jugador"));
+  assert.match(statusPhases, /;N1;5;Chef;Bien;Chef;Bien;0;1;;1;0;0;;0/);
+  assert.match(statusPhases, /;D1;5;Chef;Bien;Chef;Bien;1;1;;1;0;0;;0/);
   assert.match(guide, /estado_id/);
   const roleChangesHeader = files.find((f) => f.name === "cambios_de_roles_y_alineacion.csv").data
-    .replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(",");
+    .replace(/^\uFEFF/, "").split(/\r?\n/)[0].split(";");
   assert.ok(roleChangesHeader.includes("asiento"));
   assert.ok(!roleChangesHeader.includes("jugador"));
   assert.equal(state.log.filter((entry) => entry.at === "Fin").length, 1);
@@ -967,18 +970,18 @@ test("los CSV de estados enlazan aplicaciones, finalizaciones y evaluación en e
 
   const files = exportFiles([gameRecord(state)]);
   const eventRows = files.find((file) => file.name === "cambios_de_estado.csv").data.replace(/^\uFEFF/, "").split(/\r?\n/);
-  assert.ok(eventRows.some((row) => row.includes(",N1,8,Recluso,Bien,envenenado,comienzo,2,Envenenador,Mal,")));
-  const poisonEnd = eventRows.find((row) => row.includes(",N2,8,Recluso,Bien,envenenado,fin,2,Envenenador,Mal,"));
+  assert.ok(eventRows.some((row) => row.includes(";N1;8;Recluso;Bien;envenenado;comienzo;2;Envenenador;Mal;")));
+  const poisonEnd = eventRows.find((row) => row.includes(";N2;8;Recluso;Bien;envenenado;fin;2;Envenenador;Mal;"));
   assert.ok(poisonEnd);
-  assert.ok(poisonEnd.endsWith(",terminó la duración del efecto"));
+  assert.ok(poisonEnd.endsWith(";terminó la duración del efecto"));
   const phaseRows = files.find((file) => file.name === "estados_por_fase.csv").data.replace(/^\uFEFF/, "").split(/\r?\n/);
   assert.match(phaseRows[0], /envenenado_en_despertar_nocturno/);
   assert.match(phaseRows[0], /borracho_en_despertar_nocturno/);
   assert.doesNotMatch(phaseRows[0], /envenenado_en_paso_nocturno|borracho_en_paso_nocturno/);
-  assert.ok(!phaseRows[0].split(",").includes("jugador"));
-  assert.ok(phaseRows.some((row) => row.includes(",D1,8,Recluso,Bien,Recluso,Bien,1,1,,1,0,0,,0")));
-  assert.ok(phaseRows.some((row) => row.includes(",D1,4,Cazador,Bien,Cazador,Bien,0,1,,0,0,0,,0")));
-  assert.ok(phaseRows.some((row) => row.includes(",N2,3,Sepulturero,Bien,Sepulturero,Bien,0,1,1,0,0,0,0,0")));
+  assert.ok(!phaseRows[0].split(";").includes("jugador"));
+  assert.ok(phaseRows.some((row) => row.includes(";D1;8;Recluso;Bien;Recluso;Bien;1;1;;1;0;0;;0")));
+  assert.ok(phaseRows.some((row) => row.includes(";D1;4;Cazador;Bien;Cazador;Bien;0;1;;0;0;0;;0")));
+  assert.ok(phaseRows.some((row) => row.includes(";N2;3;Sepulturero;Bien;Sepulturero;Bien;0;1;1;0;0;0;0;0")));
 });
 
 test("deshacer la ejecución elimina la muerte y la ejecución del registro", () => {
@@ -1087,7 +1090,37 @@ test("borrar solo la última partida conserva las anteriores y marca su exclusi�
 
 test("el CSV protege los nombres que Excel interpreta como fórmulas", () => {
   assert.equal(csvCell("=2+2"), "'=2+2");
-  assert.equal(csvCell("Nicolás, hijo"), '"Nicolás, hijo"');
+  assert.equal(csvCell("Nicolás; hijo"), '"Nicolás; hijo"');
+  assert.equal(csvCell("Nicolás, hijo"), "Nicolás, hijo");
+  assert.equal(toCsv(["nombre", "nota"], [["Nicolás; hijo", "bien"]]), 'nombre;nota\r\n"Nicolás; hijo";bien\r\n');
+});
+
+test("el XLSM llena las hojas CSV, conserva la macro y elimina los datos de muestra", async () => {
+  const source = await readFile(new URL("../public/Plantilla_Exportacion_CSVs.xlsm", import.meta.url));
+  const templateEntries = readZipEntries(source);
+  const csvNames = [
+    "partidas", "jugadores", "fases", "muertes", "resurrecciones", "ejecuciones", "acciones_nocturnas",
+    "acciones_diurnas", "eventos", "cambios_de_estado", "estados_por_fase", "cambios_de_roles_y_alineacion", "apuestas",
+  ];
+  const files = csvNames.map((name) => ({ name: `${name}.csv`, data: `campo;dato\r\n${name};valor\r\n` }));
+  files[0].data = '\uFEFFpartida_id;moderador\r\nP1;"Ana; Mati"\r\n';
+  files[12].data = "orden_apuesta;texto_de_la_apuesta\r\n1;Gana el Bien\r\n";
+  files.push({ name: "LEEME.txt", data: "Guía de exportación\r\nCSV con punto y coma" });
+  assert.deepEqual(parseCsvRows(files[0].data), [["partida_id", "moderador"], ["P1", "Ana; Mati"]]);
+
+  const blob = await buildXlsmFromTemplate(source, files, Date.UTC(2027, 0, 1));
+  assert.equal(blob.type, "application/vnd.ms-excel.sheet.macroenabled.12");
+  const outputEntries = readZipEntries(await blob.arrayBuffer());
+  const byName = new Map(outputEntries.map((entry) => [entry.name, entry]));
+  assert.ok(byName.has("xl/vbaProject.bin"));
+  assert.ok(Buffer.from(byName.get("xl/vbaProject.bin").compressedData).equals(Buffer.from(templateEntries.find((entry) => entry.name === "xl/vbaProject.bin").compressedData)));
+  const sheet1 = new TextDecoder().decode(byName.get("xl/worksheets/sheet1.xml").compressedData);
+  assert.match(sheet1, /Ana; Mati/);
+  assert.match(sheet1, /Hoja1/);
+  const strings = new TextDecoder().decode(byName.get("xl/sharedStrings.xml").compressedData);
+  assert.match(strings, /uniqueCount="0"/);
+  assert.doesNotMatch(strings, /Juanma|Matias|Nicolas/);
+  assert.ok(outputEntries.length > 20);
 });
 
 test("el resumen PDF agrupa por nombre literal, cuenta roles iniciales y determina MVPs", () => {

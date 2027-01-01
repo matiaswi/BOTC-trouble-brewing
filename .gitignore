@@ -1,3 +1,9 @@
 node_modules
 dist
 *.pdf
+
+# Local workbooks may contain player names, test matches, or other personal data.
+/Base de Jugadores.xlsm
+/MACRO TEST.xlsm
+/PLANTILLA EXCEL CON MACRO.xlsm
+/xlsm_extract/
