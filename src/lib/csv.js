@@ -1,6 +1,7 @@
-// CSV (RFC 4180): separador coma, comillas dobles cuando hace falta, fin de línea CRLF.
+// CSV delimitado por punto y coma, con comillas dobles cuando hace falta y fin de línea CRLF.
 
-const NEEDS_QUOTES = /[",\r\n]|^\s|\s$/;
+const CSV_DELIMITER = ";";
+const NEEDS_QUOTES = /[;"\r\n]|^\s|\s$/;
 // Un texto que empieza así Excel y Google Sheets lo toman como fórmula (p. ej. un nombre "=HYPERLINK(…)").
 const FORMULA_START = /^[=+\-@\t\r]/;
 
@@ -16,4 +17,4 @@ export function csvCell(value) {
   return NEEDS_QUOTES.test(text) ? `"${text.replace(/"/g, '""')}"` : text;
 }
 
-export const toCsv = (header, rows) => [header, ...rows].map((row) => row.map(csvCell).join(",")).join("\r\n") + "\r\n";
+export const toCsv = (header, rows) => [header, ...rows].map((row) => row.map(csvCell).join(CSV_DELIMITER)).join("\r\n") + "\r\n";
